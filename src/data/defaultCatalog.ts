@@ -180,6 +180,15 @@ export const DEFAULT_SETTINGS: DealerSettings = {
     bookingDeposit: 4000,
   },
   defaultAnonymousMode: false,
+  defaultSpecialInterestDiscount: {
+    enabled: false,
+    label: '',
+    customBaseRate: null,
+    mode: 'discount_rate',
+    discountRate: 0,
+    targetRate: null,
+  },
+  savedSpecialInterestPresets: [],
   quotationDesign: DEFAULT_QUOTATION_DESIGN,
   savedDesigns: [],
   freebiePresets: [
@@ -517,6 +526,9 @@ export const DEFAULT_SETTINGS: DealerSettings = {
 
 export function createInitialQuoteState(settings: DealerSettings): QuoteState {
   const firstTrim = settings.trims.find((t) => t.active) || settings.trims[0];
+  const savedSpecial = settings.defaultSpecialInterestDiscount;
+  const shouldApplySpecial = Boolean(savedSpecial?.enabled);
+
   return {
     selectedTrimId: firstTrim.id,
     purchaseType: 'finance',
@@ -529,7 +541,12 @@ export function createInitialQuoteState(settings: DealerSettings): QuoteState {
     downAmountInput: Math.round(firstTrim.specialPrice * 0.25),
     tenorMonths: firstTrim.rateTable === 'lumin' ? 48 : 60,
     payFirstInstallmentOnDelivery: false,
-    customInterestRate: null,
+    customInterestRate:
+      shouldApplySpecial &&
+      typeof savedSpecial?.customBaseRate === 'number' &&
+      !Number.isNaN(savedSpecial.customBaseRate)
+        ? Math.max(0, savedSpecial.customBaseRate)
+        : null,
     registrationFee: settings.deliveryDefaults.registrationFee,
     redPlateDeposit: settings.deliveryDefaults.redPlateDeposit,
     bookingDeposit: settings.deliveryDefaults.bookingDeposit,
@@ -550,11 +567,25 @@ export function createInitialQuoteState(settings: DealerSettings): QuoteState {
     bookingDetails: '',
     quoteNote: '',
     anonymousMode: Boolean(settings.defaultAnonymousMode),
-    enableSpecialInterestDiscount: false,
-    specialInterestLabel: '',
-    specialInterestDiscountMode: 'discount_rate',
-    specialInterestDiscountRate: 0,
-    specialInterestTargetRate: null,
+    enableSpecialInterestDiscount: shouldApplySpecial,
+    specialInterestLabel: shouldApplySpecial ? savedSpecial?.label ?? '' : '',
+    specialInterestDiscountMode:
+      shouldApplySpecial && savedSpecial?.mode === 'target_rate'
+        ? 'target_rate'
+        : 'discount_rate',
+    specialInterestDiscountRate:
+      shouldApplySpecial &&
+      typeof savedSpecial?.discountRate === 'number' &&
+      !Number.isNaN(savedSpecial.discountRate)
+        ? Math.max(0, savedSpecial.discountRate)
+        : 0,
+    specialInterestTargetRate:
+      shouldApplySpecial &&
+      savedSpecial?.targetRate !== null &&
+      savedSpecial?.targetRate !== undefined &&
+      !Number.isNaN(Number(savedSpecial.targetRate))
+        ? Math.max(0, Number(savedSpecial.targetRate))
+        : null,
     customFirstInstallmentAmount: null,
     vehicleColor: '',
     financeNote: '',

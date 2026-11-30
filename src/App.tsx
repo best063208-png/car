@@ -26,6 +26,8 @@ import {
   FinanceAttachment,
   QuoteSession,
   QuoteState,
+  SavedSpecialInterestPreset,
+  SpecialInterestDefaultConfig,
   VehicleTrim,
   WizardStep,
 } from './types/dealer';
@@ -107,6 +109,50 @@ function loadSavedSettings(): DealerSettings {
       },
       savedDesigns: Array.isArray(parsed.savedDesigns)
         ? parsed.savedDesigns
+        : [],
+      defaultSpecialInterestDiscount: {
+        enabled: Boolean(parsed.defaultSpecialInterestDiscount?.enabled),
+        label:
+          typeof parsed.defaultSpecialInterestDiscount?.label === 'string'
+            ? parsed.defaultSpecialInterestDiscount.label
+            : '',
+        customBaseRate:
+          parsed.defaultSpecialInterestDiscount?.customBaseRate !== null &&
+          parsed.defaultSpecialInterestDiscount?.customBaseRate !== undefined &&
+          !Number.isNaN(
+            Number(parsed.defaultSpecialInterestDiscount.customBaseRate)
+          )
+            ? Math.max(
+                0,
+                Number(parsed.defaultSpecialInterestDiscount.customBaseRate)
+              )
+            : null,
+        mode:
+          parsed.defaultSpecialInterestDiscount?.mode === 'target_rate'
+            ? 'target_rate'
+            : 'discount_rate',
+        discountRate:
+          typeof parsed.defaultSpecialInterestDiscount?.discountRate ===
+            'number' &&
+          !Number.isNaN(parsed.defaultSpecialInterestDiscount.discountRate)
+            ? Math.max(0, parsed.defaultSpecialInterestDiscount.discountRate)
+            : 0,
+        targetRate:
+          parsed.defaultSpecialInterestDiscount?.targetRate !== null &&
+          parsed.defaultSpecialInterestDiscount?.targetRate !== undefined &&
+          !Number.isNaN(
+            Number(parsed.defaultSpecialInterestDiscount.targetRate)
+          )
+            ? Math.max(
+                0,
+                Number(parsed.defaultSpecialInterestDiscount.targetRate)
+              )
+            : null,
+      },
+      savedSpecialInterestPresets: Array.isArray(
+        parsed.savedSpecialInterestPresets
+      )
+        ? parsed.savedSpecialInterestPresets
         : [],
     };
   } catch {
@@ -362,6 +408,17 @@ export default function App() {
           ? 15
           : prev.downPercentInput;
 
+      const savedBaseRate =
+        settings.defaultSpecialInterestDiscount?.enabled &&
+        typeof settings.defaultSpecialInterestDiscount.customBaseRate ===
+          'number'
+          ? settings.defaultSpecialInterestDiscount.customBaseRate
+          : null;
+      const keepSavedCustomBaseRate =
+        savedBaseRate !== null &&
+        prev.enableSpecialInterestDiscount &&
+        prev.customInterestRate === savedBaseRate;
+
       return {
         ...prev,
         selectedTrimId: trim.id,
@@ -369,7 +426,7 @@ export default function App() {
         downPaymentSubsidy: trim.defaultDownSubsidy,
         tenorMonths: nextTenor,
         downPercentInput: nextDownPercent,
-        customInterestRate: null,
+        customInterestRate: keepSavedCustomBaseRate ? savedBaseRate : null,
         benefitsOverride: null,
         disabledExtraBenefitIndices: [],
       };
@@ -467,6 +524,65 @@ export default function App() {
       benefitsOverride: null,
     }));
     showToast('บันทึกสิทธิประโยชน์เป็นค่าเริ่มต้นของรุ่นนี้เรียบร้อยแล้ว');
+  };
+
+  const handleSaveSpecialInterestDefault = (
+    config: SpecialInterestDefaultConfig
+  ) => {
+    const savedAt = new Date().toISOString();
+    setSettings((prev) => {
+      const existingPresets = prev.savedSpecialInterestPresets || [];
+      let nextPresets = existingPresets;
+      if (config.enabled) {
+        const cleanLabel = config.label.trim() || 'ส่วนลดดอกเบี้ยพิเศษ';
+        const isDuplicate = existingPresets.some(
+          (item) =>
+            item.label === cleanLabel &&
+            item.mode === config.mode &&
+            item.discountRate === config.discountRate &&
+            item.targetRate === config.targetRate &&
+            item.customBaseRate === config.customBaseRate
+        );
+        if (!isDuplicate) {
+          const newPreset: SavedSpecialInterestPreset = {
+            id: `special-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            label: cleanLabel,
+            customBaseRate: config.customBaseRate,
+            mode: config.mode,
+            discountRate: config.discountRate,
+            targetRate: config.targetRate,
+            createdAt: savedAt,
+          };
+          nextPresets = [newPreset, ...existingPresets].slice(0, 8);
+        }
+      }
+      return {
+        ...prev,
+        defaultSpecialInterestDiscount: config,
+        savedSpecialInterestPresets: nextPresets,
+      };
+    });
+    setLastSavedAt(savedAt);
+    try {
+      localStorage.setItem(SETTINGS_SAVED_AT_KEY, savedAt);
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+    showToast(
+      config.enabled
+        ? 'บันทึกและจำส่วนลดดอกเบี้ยพิเศษแล้ว (เปิดใช้อัตโนมัติในใบเสนอราคาใหม่)'
+        : 'ยกเลิกการจำค่าส่วนลดดอกเบี้ยพิเศษอัตโนมัติแล้ว'
+    );
+  };
+
+  const handleDeleteSpecialInterestPreset = (presetId: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      savedSpecialInterestPresets: (
+        prev.savedSpecialInterestPresets || []
+      ).filter((item) => item.id !== presetId),
+    }));
+    showToast('ลบสูตรส่วนลดดอกเบี้ยที่บันทึกไว้แล้ว');
   };
 
   const handleCopyText = async () => {
@@ -815,6 +931,8 @@ export default function App() {
             onSelectTrim={handleSelectTrim}
             onChangeStep={handleChangeWizardStep}
             onSaveBenefitsToModel={handleSaveBenefitsToModel}
+            onSaveSpecialInterestDefault={handleSaveSpecialInterestDefault}
+            onDeleteSpecialInterestPreset={handleDeleteSpecialInterestPreset}
             onOpenBenefitsPage={() => setActiveView('benefits')}
             onCopyLineText={handleCopyText}
           />

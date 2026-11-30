@@ -1159,27 +1159,219 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="max-w-xs">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              ส่วนลดดอกเบี้ยเมื่อชำระงวดแรกวันรับรถ (%)
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={5}
-              step={0.01}
-              value={settings.earlyPaymentDiscount}
-              onChange={(e) =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  earlyPaymentDiscount: Math.max(
-                    0,
-                    Number(e.target.value) || 0
-                  ),
-                }))
-              }
-              className="w-full px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                ส่วนลดดอกเบี้ยเมื่อชำระงวดแรกวันรับรถ (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={5}
+                step={0.01}
+                value={settings.earlyPaymentDiscount}
+                onChange={(e) =>
+                  onUpdateSettings((prev) => ({
+                    ...prev,
+                    earlyPaymentDiscount: Math.max(
+                      0,
+                      Number(e.target.value) || 0
+                    ),
+                  }))
+                }
+                className="w-full max-w-xs px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    ค่าเริ่มต้นส่วนลดดอกเบี้ยพิเศษ (จำอัตโนมัติ)
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    เปิดใช้งานและกรอกไว้ล่วงหน้าในทุกใบเสนอราคาใหม่โดยไม่ต้องกดซ้ำ
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.defaultSpecialInterestDiscount?.enabled)}
+                    onChange={(e) =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        defaultSpecialInterestDiscount: {
+                          enabled: e.target.checked,
+                          label: prev.defaultSpecialInterestDiscount?.label || '',
+                          customBaseRate:
+                            prev.defaultSpecialInterestDiscount?.customBaseRate ??
+                            null,
+                          mode:
+                            prev.defaultSpecialInterestDiscount?.mode ||
+                            'discount_rate',
+                          discountRate:
+                            prev.defaultSpecialInterestDiscount?.discountRate ?? 0,
+                          targetRate:
+                            prev.defaultSpecialInterestDiscount?.targetRate ?? null,
+                        },
+                      }))
+                    }
+                    className="w-4 h-4 accent-amber-500 rounded"
+                  />
+                  เปิดจำอัตโนมัติ
+                </label>
+              </div>
+
+              {settings.defaultSpecialInterestDiscount?.enabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      ข้อความ / ชื่อรายการ
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.defaultSpecialInterestDiscount?.label || ''}
+                      placeholder="เช่น ส่วนลดดอกเบี้ยพิเศษ"
+                      onChange={(e) =>
+                        onUpdateSettings((prev) => ({
+                          ...prev,
+                          defaultSpecialInterestDiscount: {
+                            ...(prev.defaultSpecialInterestDiscount || {
+                              enabled: true,
+                              label: '',
+                              customBaseRate: null,
+                              mode: 'discount_rate',
+                              discountRate: 0,
+                              targetRate: null,
+                            }),
+                            label: e.target.value,
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      รูปแบบคำนวณ
+                    </label>
+                    <select
+                      value={
+                        settings.defaultSpecialInterestDiscount?.mode ||
+                        'discount_rate'
+                      }
+                      onChange={(e) =>
+                        onUpdateSettings((prev) => ({
+                          ...prev,
+                          defaultSpecialInterestDiscount: {
+                            ...(prev.defaultSpecialInterestDiscount || {
+                              enabled: true,
+                              label: '',
+                              customBaseRate: null,
+                              mode: 'discount_rate',
+                              discountRate: 0,
+                              targetRate: null,
+                            }),
+                            mode:
+                              e.target.value === 'target_rate'
+                                ? 'target_rate'
+                                : 'discount_rate',
+                          },
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    >
+                      <option value="discount_rate">ลดดอกเบี้ย (%)</option>
+                      <option value="target_rate">กำหนดดอกเบี้ยหลังลด (%)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      ดอกเบี้ยก่อนลด (เว้นว่าง=ตามตาราง)
+                    </label>
+                    <input
+                      type="number"
+                      step={0.01}
+                      min={0}
+                      placeholder="ตามตาราง"
+                      value={
+                        settings.defaultSpecialInterestDiscount?.customBaseRate ??
+                        ''
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        const parsed = raw === '' ? null : Math.max(0, Number(raw));
+                        if (parsed !== null && Number.isNaN(parsed)) return;
+                        onUpdateSettings((prev) => ({
+                          ...prev,
+                          defaultSpecialInterestDiscount: {
+                            ...(prev.defaultSpecialInterestDiscount || {
+                              enabled: true,
+                              label: '',
+                              customBaseRate: null,
+                              mode: 'discount_rate',
+                              discountRate: 0,
+                              targetRate: null,
+                            }),
+                            customBaseRate: parsed,
+                          },
+                        }));
+                      }}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      {settings.defaultSpecialInterestDiscount?.mode ===
+                      'target_rate'
+                        ? 'ดอกเบี้ยหลังลด (%)'
+                        : 'ส่วนลดดอกเบี้ย (%)'}
+                    </label>
+                    <input
+                      type="number"
+                      step={0.01}
+                      min={0}
+                      value={
+                        settings.defaultSpecialInterestDiscount?.mode ===
+                        'target_rate'
+                          ? settings.defaultSpecialInterestDiscount?.targetRate ??
+                            ''
+                          : settings.defaultSpecialInterestDiscount
+                              ?.discountRate ?? 0
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        const num = raw === '' ? 0 : Math.max(0, Number(raw));
+                        if (Number.isNaN(num)) return;
+                        onUpdateSettings((prev) => {
+                          const cur = prev.defaultSpecialInterestDiscount || {
+                            enabled: true,
+                            label: '',
+                            customBaseRate: null,
+                            mode: 'discount_rate' as const,
+                            discountRate: 0,
+                            targetRate: null,
+                          };
+                          return {
+                            ...prev,
+                            defaultSpecialInterestDiscount:
+                              cur.mode === 'target_rate'
+                                ? {
+                                    ...cur,
+                                    targetRate: raw === '' ? null : num,
+                                  }
+                                : { ...cur, discountRate: num },
+                          };
+                        });
+                      }}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto">

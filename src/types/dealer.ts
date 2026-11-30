@@ -97,6 +97,25 @@ export interface FreebieItem {
   defaultChecked: boolean;
 }
 
+export interface SpecialInterestDefaultConfig {
+  enabled: boolean;
+  label: string;
+  customBaseRate: number | null;
+  mode: 'discount_rate' | 'target_rate';
+  discountRate: number;
+  targetRate: number | null;
+}
+
+export interface SavedSpecialInterestPreset {
+  id: string;
+  label: string;
+  customBaseRate: number | null;
+  mode: 'discount_rate' | 'target_rate';
+  discountRate: number;
+  targetRate: number | null;
+  createdAt: string;
+}
+
 export interface DealerSettings {
   showroom: ShowroomInfo;
   trims: VehicleTrim[];
@@ -108,6 +127,8 @@ export interface DealerSettings {
   deliveryDefaults: DeliveryExpenseDefaults;
   freebiePresets: FreebieItem[];
   defaultAnonymousMode?: boolean;
+  defaultSpecialInterestDiscount?: SpecialInterestDefaultConfig;
+  savedSpecialInterestPresets?: SavedSpecialInterestPreset[];
   quotationDesign: QuotationDesignConfig;
   savedDesigns: SavedQuotationTheme[];
 }
