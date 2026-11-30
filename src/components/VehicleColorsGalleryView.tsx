@@ -1,0 +1,1402 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Eye,
+  ImageOff,
+  ImagePlus,
+  MessageSquare,
+  RotateCcw,
+  Send,
+  Share2,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  buildVehicleGalleryLineMessage,
+  GalleryScope,
+  matchGalleryModelForTrimModelId,
+  VEHICLE_GALLERY_MODELS,
+  VehicleColorOption,
+  VehicleGalleryPhoto,
+} from '../data/vehicleGallery';
+import { DealerSettings, QuoteSession } from '../types/dealer';
+import {
+  shareFinanceFilesOnly,
+  shareFinanceSubmissionToLine,
+} from '../utils/exportQuote';
+import { calculateQuote, getLineShareUrl } from '../utils/finance';
+
+const POLITE_ENDING_STORAGE_KEY = 'jin_motor_sales_polite_ending_v1';
+type SalesPoliteEnding = 'neutral' | 'ka' | 'krub';
+
+interface VehicleColorsGalleryViewProps {
+  settings: DealerSettings;
+  activeSession: QuoteSession;
+  onUpdateQuoteColor: (colorName: string) => void;
+  onNotify: (message: string) => void;
+}
+
+const GalleryImage: React.FC<{
+  src: string;
+  alt: string;
+  className?: string;
+}> = ({ src, alt, className = 'w-full h-full object-cover' }) => {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  if (hasError) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-900 text-slate-400 p-4 text-center">
+        <ImageOff className="w-6 h-6" />
+        <span className="text-[11px] font-medium">ไม่สามารถโหลดรูปภาพนี้ได้</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setHasError(true)}
+      className={className}
+    />
+  );
+};
+
+export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> = ({
+  settings,
+  activeSession,
+  onUpdateQuoteColor,
+  onNotify,
+}) => {
+  const calc = useMemo(
+    () => calculateQuote(settings, activeSession.state),
+    [settings, activeSession.state]
+  );
+
+  const [selectedModelId, setSelectedModelId] = useState<string>(() =>
+    matchGalleryModelForTrimModelId(calc.trim.modelId)
+  );
+  const [scopeFilter, setScopeFilter] = useState<'all' | GalleryScope>('all');
+  const [colorFilterId, setColorFilterId] = useState<string>('all');
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
+  const [customPhotosByModel, setCustomPhotosByModel] = useState<
+    Record<string, VehicleGalleryPhoto[]>
+  >({});
+  const [politeEnding, setPoliteEnding] = useState<SalesPoliteEnding>(() => {
+    try {
+      const saved = localStorage.getItem(POLITE_ENDING_STORAGE_KEY);
+      if (saved === 'ka' || saved === 'krub' || saved === 'neutral') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'neutral';
+  });
+  const [customMessage, setCustomMessage] = useState<string>('');
+  const [isMessageEdited, setIsMessageEdited] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const gallerySectionRef = useRef<HTMLElement | null>(null);
+  const sharePanelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(POLITE_ENDING_STORAGE_KEY, politeEnding);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [politeEnding]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(customPhotosByModel)
+        .flat()
+        .forEach((p) => {
+          if (p.imageUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(p.imageUrl);
+          }
+        });
+    };
+  }, [customPhotosByModel]);
+
+  const currentModel = useMemo(() => {
+    return (
+      VEHICLE_GALLERY_MODELS.find((m) => m.id === selectedModelId) ||
+      VEHICLE_GALLERY_MODELS[0]
+    );
+  }, [selectedModelId]);
+
+  const modelPhotos = useMemo(() => {
+    const customList = customPhotosByModel[currentModel.id] || [];
+    return [...customList, ...currentModel.photos];
+  }, [currentModel, customPhotosByModel]);
+
+  const filteredPhotos = useMemo(() => {
+    return modelPhotos.filter((p) => {
+      if (scopeFilter !== 'all' && p.scope !== scopeFilter) return false;
+      if (colorFilterId !== 'all' && p.colorId !== colorFilterId) return false;
+      return true;
+    });
+  }, [modelPhotos, scopeFilter, colorFilterId]);
+
+  const selectedPhotos = useMemo(() => {
+    return modelPhotos.filter((p) => selectedPhotoIds.includes(p.id));
+  }, [modelPhotos, selectedPhotoIds]);
+
+  const politeSuffix =
+    politeEnding === 'ka' ? 'ค่ะ' : politeEnding === 'krub' ? 'ครับ' : '';
+
+  const generatedMessage = useMemo(() => {
+    const uniqueColorNames = Array.from(
+      new Set(selectedPhotos.map((p) => p.colorName))
+    );
+    return buildVehicleGalleryLineMessage({
+      modelName: currentModel.name,
+      selectedColors: uniqueColorNames,
+      photoCount: selectedPhotos.length,
+      politeSuffix,
+    });
+  }, [currentModel.name, selectedPhotos, politeSuffix]);
+
+  useEffect(() => {
+    if (!isMessageEdited) {
+      setCustomMessage(generatedMessage);
+    }
+  }, [generatedMessage, isMessageEdited]);
+
+  // Reset filters when changing model
+  const handleSelectModel = (modelId: string) => {
+    setSelectedModelId(modelId);
+    setScopeFilter('all');
+    setColorFilterId('all');
+    setSelectedPhotoIds([]);
+    setIsMessageEdited(false);
+    setLightboxIndex(null);
+  };
+
+  const togglePhotoSelection = (photoId: string) => {
+    setSelectedPhotoIds((prev) =>
+      prev.includes(photoId)
+        ? prev.filter((id) => id !== photoId)
+        : [...prev, photoId]
+    );
+  };
+
+  const getColorPhotos = (colorId: string) =>
+    modelPhotos.filter((p) => p.colorId === colorId);
+
+  const handleToggleColorBatch = (color: VehicleColorOption) => {
+    const matchingIds = getColorPhotos(color.id).map((p) => p.id);
+    if (matchingIds.length === 0) return;
+
+    const allAlreadySelected = matchingIds.every((id) =>
+      selectedPhotoIds.includes(id)
+    );
+    if (allAlreadySelected) {
+      setSelectedPhotoIds((prev) =>
+        prev.filter((id) => !matchingIds.includes(id))
+      );
+      onNotify(`นำภาพสี ${color.nameEn} ออกจากรายการส่งแล้ว`);
+    } else {
+      setSelectedPhotoIds((prev) => Array.from(new Set([...prev, ...matchingIds])));
+      onNotify(
+        `เลือกภาพสี ${color.nameEn} (${matchingIds.length} ภาพ) เตรียมส่งแล้ว`
+      );
+    }
+  };
+
+  const handleFocusColorInGallery = (color: VehicleColorOption) => {
+    setScopeFilter(color.scope);
+    setColorFilterId(color.id);
+    gallerySectionRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
+  const handleSelectAllFiltered = () => {
+    const visibleIds = filteredPhotos.map((p) => p.id);
+    if (visibleIds.length === 0) return;
+    setSelectedPhotoIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    onNotify(`เลือกรูปภาพที่แสดงอยู่ทั้งหมด ${visibleIds.length} ภาพแล้ว`);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedPhotoIds([]);
+    setIsMessageEdited(false);
+    onNotify('ล้างรายการรูปที่เลือกแล้ว');
+  };
+
+  const handleAddCustomPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const targetScope: GalleryScope =
+      scopeFilter === 'interior' ? 'interior' : 'exterior';
+    const added: VehicleGalleryPhoto[] = files.map((file, idx) => ({
+      id: `custom-photo-${Date.now()}-${idx}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`,
+      modelGroupId: currentModel.id,
+      scope: targetScope,
+      colorId: 'custom',
+      colorName: 'ภาพเพิ่มเติมจากเครื่อง',
+      angleLabel: file.name.replace(/\.[^.]+$/, '') || `รูปที่ ${idx + 1}`,
+      imageUrl: URL.createObjectURL(file),
+      isCustom: true,
+    }));
+
+    setCustomPhotosByModel((prev) => ({
+      ...prev,
+      [currentModel.id]: [...added, ...(prev[currentModel.id] || [])],
+    }));
+    setSelectedPhotoIds((prev) => [...prev, ...added.map((a) => a.id)]);
+    onNotify(`เพิ่มรูปภาพ ${files.length} รูปเข้ารุ่น ${currentModel.name} แล้ว`);
+  };
+
+  const handleRemoveCustomPhoto = (photo: VehicleGalleryPhoto) => {
+    if (photo.imageUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(photo.imageUrl);
+    }
+    setCustomPhotosByModel((prev) => ({
+      ...prev,
+      [currentModel.id]: (prev[currentModel.id] || []).filter(
+        (item) => item.id !== photo.id
+      ),
+    }));
+    setSelectedPhotoIds((prev) => prev.filter((id) => id !== photo.id));
+    onNotify('นำรูปภาพออกแล้ว');
+  };
+
+  const buildImageFiles = async (photos: VehicleGalleryPhoto[]): Promise<File[]> => {
+    const files: File[] = [];
+    for (let i = 0; i < photos.length; i++) {
+      const photo = photos[i];
+      try {
+        const res = await fetch(photo.imageUrl);
+        const blob = await res.blob();
+        const ext = blob.type.includes('png') ? 'png' : 'jpg';
+        const cleanModel = currentModel.name.replace(/[^\w\u0E00-\u0E7F]+/g, '_');
+        const cleanAngle = `${photo.colorName}_${photo.angleLabel}`
+          .replace(/[^\w\u0E00-\u0E7F]+/g, '_')
+          .slice(0, 40);
+        files.push(
+          new File([blob], `${cleanModel}_${cleanAngle}_${i + 1}.${ext}`, {
+            type: blob.type || 'image/jpeg',
+          })
+        );
+      } catch {
+        // Skip failed file fetch gracefully
+      }
+    }
+    return files;
+  };
+
+  const handleDownloadSinglePhoto = async (photo: VehicleGalleryPhoto) => {
+    try {
+      const res = await fetch(photo.imageUrl);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const ext = blob.type.includes('png') ? 'png' : 'jpg';
+      link.href = url;
+      link.download = `${currentModel.id}_${photo.angleLabel.replace(
+        /\s+/g,
+        '_'
+      )}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      onNotify(`ดาวน์โหลดภาพ "${photo.angleLabel}" เรียบร้อยแล้ว`);
+    } catch {
+      onNotify('ไม่สามารถดาวน์โหลดภาพนี้ได้');
+    }
+  };
+
+  const handleDownloadSelectedPhotos = async () => {
+    const targets = selectedPhotos;
+    if (targets.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพที่ต้องการดาวน์โหลดก่อน');
+      return;
+    }
+    for (let i = 0; i < targets.length; i++) {
+      await handleDownloadSinglePhoto(targets[i]);
+    }
+  };
+
+  const handleShareSelectedWithLine = async (
+    overridePhotos?: VehicleGalleryPhoto[],
+    overrideCaption?: string
+  ) => {
+    const targets = overridePhotos || selectedPhotos;
+    if (targets.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพที่ต้องการส่งเข้า LINE อย่างน้อย 1 รูป');
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      const files = await buildImageFiles(targets);
+      const caption = overrideCaption ?? customMessage;
+      const result = await shareFinanceSubmissionToLine(
+        files,
+        caption,
+        `${currentModel.name} (${targets.length} ภาพ)`
+      );
+
+      if (result === 'shared_with_files' || result === 'shared_text_only') {
+        onNotify('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
+      } else if (result === 'shared_files_only') {
+        await navigator.clipboard.writeText(caption).catch(() => {});
+        onNotify(
+          'เปิดแชร์รูปภาพแล้ว และคัดลอกข้อความไว้ในคลิปบอร์ดให้วางต่อในแชท LINE ได้ทันที'
+        );
+      } else if (result === 'permission_denied') {
+        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดดาวน์โหลดรูปแล้วส่งในแชท LINE');
+      } else {
+        await navigator.clipboard.writeText(caption).catch(() => {});
+        await shareFinanceFilesOnly(files, currentModel.name);
+        window.open(getLineShareUrl(caption), '_blank', 'noopener,noreferrer');
+        onNotify('บันทึกรูปภาพ คัดลอกข้อความ และเปิดหน้าต่าง LINE ให้แล้ว');
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('ไม่สามารถแชร์รูปอัตโนมัติได้ กรุณาลองกดดาวน์โหลดรูปแล้วส่งเข้า LINE');
+      }
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleShareImagesOnly = async () => {
+    if (selectedPhotos.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพอย่างน้อย 1 รูป');
+      return;
+    }
+    setIsSharing(true);
+    try {
+      const files = await buildImageFiles(selectedPhotos);
+      const res = await shareFinanceFilesOnly(
+        files,
+        `${currentModel.name} (${files.length} ภาพ)`
+      );
+      if (res === 'shared') {
+        onNotify('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
+      } else if (res === 'permission_denied') {
+        onNotify('ไม่ได้รับสิทธิ์แชร์อัตโนมัติ กรุณากดปุ่มดาวน์โหลด');
+      } else {
+        onNotify(`ดาวน์โหลดรูปภาพ ${files.length} รูปเพื่อส่งต่อเข้า LINE แล้ว`);
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('เกิดข้อผิดพลาดในการเตรียมรูปภาพ');
+      }
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleCopyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(customMessage);
+      setCopiedMsg(true);
+      window.setTimeout(() => setCopiedMsg(false), 2000);
+      onNotify('คัดลอกข้อความแนะนำสีรถเรียบร้อยแล้ว');
+    } catch {
+      onNotify('ไม่สามารถคัดลอกข้อความได้');
+    }
+  };
+
+  // Keyboard support for lightbox
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % filteredPhotos.length
+        );
+      } else if (e.key === 'ArrowLeft') {
+        setLightboxIndex((prev) =>
+          prev === null
+            ? null
+            : (prev - 1 + filteredPhotos.length) % filteredPhotos.length
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIndex, filteredPhotos.length]);
+
+  const activeLightboxPhoto =
+    lightboxIndex !== null ? filteredPhotos[lightboxIndex] || null : null;
+
+  const availableColorFilters = useMemo(() => {
+    if (scopeFilter === 'exterior') return currentModel.exteriorColors;
+    if (scopeFilter === 'interior') return currentModel.interiorColors;
+    return [...currentModel.exteriorColors, ...currentModel.interiorColors];
+  }, [currentModel, scopeFilter]);
+
+  return (
+    <div className="space-y-6 pb-20 md:pb-6">
+      {/* Header & Model Switcher */}
+      <section className="card-premium rounded-2xl overflow-hidden">
+        <div className="h-1 gold-copper-bar" />
+        <div className="p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                สีรถยนต์และภาพประกอบ (Vehicle Colors &amp; Gallery)
+              </div>
+              <h1 className="text-lg sm:text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5">
+                {currentModel.name}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+                {currentModel.subtitle} · เลือกรูปภาพตามรุ่นและสีเพื่อดูขยาย ดาวน์โหลด หรือส่งต่อให้ลูกค้าทาง LINE ได้ทันที
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => uploadInputRef.current?.click()}
+                className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ImagePlus className="w-4 h-4 shrink-0" />
+                <span>เพิ่มรูปภาพจากเครื่อง</span>
+              </button>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={handleAddCustomPhotos}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* Model Tabs */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+              เลือกรุ่นรถยนต์ที่ต้องการนำเสนอ:
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {VEHICLE_GALLERY_MODELS.map((model) => {
+                const isActive = model.id === currentModel.id;
+                const totalCount =
+                  model.photos.length +
+                  (customPhotosByModel[model.id]?.length || 0);
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    onClick={() => handleSelectModel(model.id)}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl border text-left transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'btn-gold-copper border-amber-400 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs sm:text-sm font-extrabold">
+                      {model.name}
+                    </div>
+                    <div
+                      className={`text-[11px] font-mono-num ${
+                        isActive
+                          ? 'text-slate-900/80 font-semibold'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      ภายนอก {model.exteriorColors.length} สี · ภายใน{' '}
+                      {model.interiorColors.length} สี · {totalCount} ภาพ
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 1: สีตัวถังภายนอก (Exterior Colors) */}
+      <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+              1. สีตัวถังภายนอก (Exterior Colors)
+            </div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
+              สีตัวถังที่มีจำหน่ายทั้งหมด {currentModel.exteriorColors.length} สี
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            แตะที่การ์ดสีเพื่อกรองดูทุกมุม หรือกดเลือกส่งเข้า LINE ได้ทั้งชุด
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {currentModel.exteriorColors.map((color) => {
+            const colorPhotos = getColorPhotos(color.id);
+            const selectedCount = colorPhotos.filter((p) =>
+              selectedPhotoIds.includes(p.id)
+            ).length;
+            const isAllSelected =
+              colorPhotos.length > 0 && selectedCount === colorPhotos.length;
+            const isFiltered = colorFilterId === color.id;
+
+            return (
+              <article
+                key={color.id}
+                className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
+                  isAllSelected || isFiltered
+                    ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                }`}
+              >
+                <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                  <GalleryImage
+                    src={color.coverImageUrl}
+                    alt={`${currentModel.name} ${color.nameEn} ${color.nameTh}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleFocusColorInGallery(color)}
+                    className="absolute bottom-2.5 right-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>ดูทุกมุม ({colorPhotos.length})</span>
+                  </button>
+                </div>
+
+                <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-6 h-6 rounded-full shrink-0 shadow-inner border"
+                        style={{
+                          backgroundColor: color.swatchHex,
+                          borderColor: color.swatchBorderHex || 'rgba(15,23,42,0.2)',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-slate-950 dark:text-white truncate">
+                          {color.nameEn}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          {color.nameTh} ·{' '}
+                          <span className="font-mono-num">
+                            {colorPhotos.length} ภาพ
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {color.description}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleColorBatch(color)}
+                        className={`flex-1 min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          isAllSelected
+                            ? 'btn-gold-copper'
+                            : 'bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300'
+                        }`}
+                      >
+                        {isAllSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        <span>
+                          {isAllSelected
+                            ? `เลือกไว้แล้ว (${colorPhotos.length})`
+                            : `เลือกสีนี้ (${colorPhotos.length} ภาพ)`}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleShareSelectedWithLine(
+                            colorPhotos,
+                            buildVehicleGalleryLineMessage({
+                              modelName: currentModel.name,
+                              selectedColors: [`${color.nameEn} (${color.nameTh})`],
+                              photoCount: colorPhotos.length,
+                              politeSuffix,
+                            })
+                          )
+                        }
+                        disabled={isSharing}
+                        className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                        title="ส่งภาพสีนี้เข้า LINE"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>ส่ง LINE</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateQuoteColor(`${color.nameEn} (${color.nameTh})`)
+                      }
+                      className="w-full min-h-[36px] px-3 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
+                    >
+                      ใช้สีนี้ระบุในใบเสนอราคา / ส่งไฟแนนซ์
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 2: สีภายในห้องโดยสาร (Interior Colors) */}
+      <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+              2. สีภายในห้องโดยสาร (Interior Colors)
+            </div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
+              เบาะนั่ง คอนโซล และโทนสีภายใน ({currentModel.interiorColors.length}{' '}
+              แบบ)
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            เลือกส่งภาพคอนโซล เบาะนั่งคู่หน้า-หลัง ให้ลูกค้าเปรียบเทียบโทนสีภายใน
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {currentModel.interiorColors.map((interior) => {
+            const intPhotos = getColorPhotos(interior.id);
+            const selectedCount = intPhotos.filter((p) =>
+              selectedPhotoIds.includes(p.id)
+            ).length;
+            const isAllSelected =
+              intPhotos.length > 0 && selectedCount === intPhotos.length;
+
+            return (
+              <article
+                key={interior.id}
+                className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
+                  isAllSelected
+                    ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                }`}
+              >
+                <div className="relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                  <GalleryImage
+                    src={interior.coverImageUrl}
+                    alt={`${currentModel.name} ${interior.nameTh}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleFocusColorInGallery(interior)}
+                    className="absolute bottom-2.5 right-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>ดูรายละเอียดภายใน ({intPhotos.length})</span>
+                  </button>
+                </div>
+
+                <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex items-center -space-x-1.5 shrink-0">
+                        <span
+                          className="w-6 h-6 rounded-full border border-white dark:border-slate-900 shadow-sm"
+                          style={{ backgroundColor: interior.swatchHex }}
+                          aria-hidden="true"
+                        />
+                        {interior.secondaryHex && (
+                          <span
+                            className="w-5 h-5 rounded-full border border-white dark:border-slate-900 shadow-sm"
+                            style={{ backgroundColor: interior.secondaryHex }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <div>
+                        <div className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
+                          {interior.nameEn} · {interior.nameTh}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                          ภาพรายละเอียดห้องโดยสาร {intPhotos.length} ภาพ
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {interior.description}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleColorBatch(interior)}
+                      className={`flex-1 min-h-[42px] px-3 py-2 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        isAllSelected
+                          ? 'btn-gold-copper'
+                          : 'bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300'
+                      }`}
+                    >
+                      {isAllSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      <span>
+                        {isAllSelected
+                          ? `เลือกภายในครบแล้ว (${intPhotos.length})`
+                          : `เลือกภายในสีนี้ (${intPhotos.length} ภาพ)`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleShareSelectedWithLine(
+                          intPhotos,
+                          buildVehicleGalleryLineMessage({
+                            modelName: currentModel.name,
+                            selectedColors: [`${interior.nameTh}`],
+                            photoCount: intPhotos.length,
+                            politeSuffix,
+                          })
+                        )
+                      }
+                      disabled={isSharing}
+                      className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>ส่งเข้า LINE</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 3: ภาพรายละเอียดตัวรถ (Vehicle Gallery) */}
+      <section
+        ref={gallerySectionRef}
+        className="card-premium rounded-2xl p-4 sm:p-6 space-y-4 scroll-mt-20"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+              3. ภาพรายละเอียดตัวรถ (Vehicle Gallery)
+            </div>
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
+              ภาพมุมต่าง ๆ ทั้งภายนอกและภายใน (แสดง{' '}
+              <span className="font-mono-num">{filteredPhotos.length}</span> /{' '}
+              <span className="font-mono-num">{modelPhotos.length}</span> ภาพ)
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSelectAllFiltered}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              เลือกทั้งหมดที่แสดง
+            </button>
+            {selectedPhotoIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                ล้างที่เลือก ({selectedPhotoIds.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Scope & Color Filter Toolbar */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400 inline-flex items-center gap-1 mr-1">
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              หมวดหมู่:
+            </span>
+            {(
+              [
+                { id: 'all', label: 'ทั้งหมด' },
+                { id: 'exterior', label: 'ภายนอก (Exterior)' },
+                { id: 'interior', label: 'ภายใน (Interior)' },
+              ] as const
+            ).map((tab) => {
+              const active = scopeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setScopeFilter(tab.id);
+                    setColorFilterId('all');
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setColorFilterId('all')}
+              className={`min-h-[36px] px-3 py-1 text-xs font-bold rounded-lg border whitespace-nowrap shrink-0 cursor-pointer ${
+                colorFilterId === 'all'
+                  ? 'btn-gold-copper border-amber-400'
+                  : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              ทุกสี
+            </button>
+            {availableColorFilters.map((c) => {
+              const active = colorFilterId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setColorFilterId(c.id)}
+                  className={`min-h-[36px] px-3 py-1 text-xs font-bold rounded-lg border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'btn-gold-copper border-amber-400'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                  }`}
+                >
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border shrink-0"
+                    style={{
+                      backgroundColor: c.swatchHex,
+                      borderColor: c.swatchBorderHex || 'rgba(15,23,42,0.25)',
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span>{c.nameEn}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Photo Grid */}
+        {filteredPhotos.length === 0 ? (
+          <div className="p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
+            <div className="text-sm font-bold text-slate-700 dark:text-slate-200">
+              ไม่พบภาพในตัวกรองที่เลือก
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setScopeFilter('all');
+                setColorFilterId('all');
+              }}
+              className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
+            >
+              แสดงภาพทั้งหมดของรุ่นนี้
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {filteredPhotos.map((photo, index) => {
+              const isSelected = selectedPhotoIds.includes(photo.id);
+              return (
+                <div
+                  key={photo.id}
+                  className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-150 ${
+                    isSelected
+                      ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/40 dark:bg-amber-500/10'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                  }`}
+                >
+                  <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden group">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIndex(index)}
+                      className="w-full h-full block cursor-pointer"
+                      aria-label={`ขยายดูภาพ ${photo.colorName} ${photo.angleLabel}`}
+                    >
+                      <GalleryImage
+                        src={photo.imageUrl}
+                        alt={`${currentModel.name} ${photo.colorName} ${photo.angleLabel}`}
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    </button>
+
+                    {/* Selection Checkbox */}
+                    <button
+                      type="button"
+                      onClick={() => togglePhotoSelection(photo.id)}
+                      aria-label={isSelected ? 'ยกเลิกการเลือกภาพนี้' : 'เลือกภาพนี้'}
+                      className={`absolute top-2 left-2 min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'btn-gold-copper'
+                          : 'bg-slate-950/70 hover:bg-slate-950 text-white'
+                      }`}
+                    >
+                      {isSelected ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <span className="w-4 h-4 rounded border-2 border-white/85" />
+                      )}
+                    </button>
+
+                    {/* Quick Zoom */}
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIndex(index)}
+                      aria-label="ขยายดูรูป"
+                      className="absolute bottom-2 right-2 min-w-[34px] min-h-[34px] px-2 rounded-lg bg-slate-950/75 hover:bg-slate-950 text-white inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="p-2.5 sm:p-3 space-y-2 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[11px] font-bold text-amber-700 dark:text-amber-400 truncate">
+                        {photo.scope === 'interior' ? 'ภายในห้องโดยสาร' : 'ภายนอกตัวรถ'} ·{' '}
+                        {photo.colorName}
+                      </div>
+                      <div className="text-xs font-extrabold text-slate-950 dark:text-white mt-0.5 line-clamp-1">
+                        {photo.angleLabel}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => togglePhotoSelection(photo.id)}
+                        className={`flex-1 min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg inline-flex items-center justify-center gap-1 cursor-pointer ${
+                          isSelected
+                            ? 'btn-gold-copper'
+                            : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
+                        }`}
+                      >
+                        {isSelected ? (
+                          <>
+                            <Check className="w-3 h-3 shrink-0" />
+                            <span>เลือกแล้ว</span>
+                          </>
+                        ) : (
+                          <span>เลือกรูป</span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSinglePhoto(photo)}
+                        aria-label={`ดาวน์โหลดภาพ ${photo.angleLabel}`}
+                        title="ดาวน์โหลดรูปนี้"
+                        className="min-w-[36px] min-h-[36px] px-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+
+                      {photo.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomPhoto(photo)}
+                          aria-label="ลบรูปที่อัปโหลด"
+                          title="นำรูปนี้ออก"
+                          className="min-w-[36px] min-h-[36px] px-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* LINE Share & Download Panel */}
+      <section
+        ref={sharePanelRef}
+        className="card-premium rounded-2xl overflow-hidden scroll-mt-20"
+      >
+        <div className="h-1.5 gold-copper-bar" />
+        <div className="p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-xl bg-[#06C755] text-white inline-flex items-center justify-center shrink-0">
+                <MessageSquare className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
+                  เตรียมส่งภาพประกอบรถยนต์เข้า LINE ({' '}
+                  <span className="font-mono-num">{selectedPhotos.length}</span> ภาพ
+                  ที่เลือก)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  ปรับแต่งข้อความและกดส่งรูปภาพพร้อมข้อความไปยังแอป LINE บนมือถือได้ทันที
+                </p>
+              </div>
+            </div>
+
+            {isMessageEdited && (
+              <button
+                type="button"
+                onClick={() => setIsMessageEdited(false)}
+                className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>สร้างข้อความใหม่ตามรูปที่เลือก</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 space-y-3">
+              {/* Polite Ending Preference */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  คำลงท้ายข้อความสำหรับลูกค้า:
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
+                      { id: 'ka', label: 'ค่ะ / นะคะ' },
+                      { id: 'krub', label: 'ครับ / นะครับ' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = politeEnding === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPoliteEnding(opt.id);
+                          setIsMessageEdited(false);
+                        }}
+                        className={`min-h-[38px] px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                          active
+                            ? 'btn-gold-copper border-amber-400'
+                            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  ข้อความแนบส่งให้ลูกค้า (แก้ไขได้ตามต้องการ):
+                </label>
+                <textarea
+                  rows={5}
+                  value={customMessage}
+                  onChange={(e) => {
+                    setCustomMessage(e.target.value);
+                    setIsMessageEdited(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-3">
+              {/* Selected Thumbnail Strip */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <span>
+                    รายการภาพที่เลือก ({' '}
+                    <span className="font-mono-num">{selectedPhotos.length}</span> )
+                  </span>
+                  {selectedPhotos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearSelection}
+                      className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                    >
+                      ล้างทั้งหมด
+                    </button>
+                  )}
+                </div>
+
+                {selectedPhotos.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                    ยังไม่ได้เลือกรูปภาพ — กดปุ่ม &quot;เลือกสีนี้&quot; ด้านบนหรือแตะที่รูปในแกลเลอรี
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {selectedPhotos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="relative w-16 h-12 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700 shrink-0"
+                      >
+                        <img
+                          src={photo.imageUrl}
+                          alt={photo.angleLabel}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => togglePhotoSelection(photo.id)}
+                          aria-label={`นำ ${photo.angleLabel} ออก`}
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-950/80 text-white inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={isSharing || selectedPhotos.length === 0}
+                  onClick={() => handleShareSelectedWithLine()}
+                  className="w-full min-h-[48px] px-4 py-3 text-sm font-extrabold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-50 text-white rounded-xl inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                >
+                  <Share2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isSharing
+                      ? 'กำลังเตรียมรูปภาพ...'
+                      : `ส่งรูปที่เลือก (${selectedPhotos.length} รูป) + ข้อความเข้า LINE`}
+                  </span>
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isSharing || selectedPhotos.length === 0}
+                    onClick={handleShareImagesOnly}
+                    className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5 shrink-0" />
+                    <span>ส่งเฉพาะรูป</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={selectedPhotos.length === 0}
+                    onClick={handleDownloadSelectedPhotos}
+                    className="min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>ดาวน์โหลดที่เลือก</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyMessage}
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedMsg ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedMsg ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}</span>
+                  </button>
+
+                  <a
+                    href={getLineShareUrl(customMessage)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#06C755]" />
+                    <span>ส่งข้อความเข้า LINE</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Compact Sticky Mobile Bar (Only when photos are selected, <= 64px tall) */}
+      {selectedPhotos.length > 0 && (
+        <div className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-amber-400/30 px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xl">
+          <button
+            type="button"
+            onClick={() =>
+              sharePanelRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
+            className="text-left min-w-0 cursor-pointer"
+          >
+            <div className="text-xs font-extrabold text-white font-mono-num">
+              เลือกแล้ว {selectedPhotos.length} ภาพ
+            </div>
+            <div className="text-[11px] text-amber-300 truncate">
+              แตะเพื่อแก้ข้อความ / ดาวน์โหลด
+            </div>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleClearSelection}
+              className="min-h-[42px] px-2.5 py-2 text-xs font-bold bg-slate-800 text-slate-200 rounded-xl cursor-pointer"
+            >
+              ล้าง
+            </button>
+            <button
+              type="button"
+              disabled={isSharing}
+              onClick={() => handleShareSelectedWithLine()}
+              className="min-h-[42px] px-3.5 py-2 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>ส่ง LINE</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Modal with Prev/Next Navigation */}
+      {activeLightboxPhoto && lightboxIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="max-w-5xl w-full max-h-[94vh] flex flex-col bg-slate-900 rounded-2xl border border-slate-700 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3 text-white">
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold truncate">
+                  {currentModel.name} · {activeLightboxPhoto.colorName}
+                </div>
+                <div className="text-[11px] text-amber-300 font-mono-num">
+                  {activeLightboxPhoto.angleLabel} ({lightboxIndex + 1} /{' '}
+                  {filteredPhotos.length})
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => togglePhotoSelection(activeLightboxPhoto.id)}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer ${
+                    selectedPhotoIds.includes(activeLightboxPhoto.id)
+                      ? 'btn-gold-copper'
+                      : 'bg-slate-800 hover:bg-slate-700 text-white'
+                  }`}
+                >
+                  {selectedPhotoIds.includes(activeLightboxPhoto.id) && (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {selectedPhotoIds.includes(activeLightboxPhoto.id)
+                      ? 'เลือกแล้ว'
+                      : 'เลือกรูปนี้'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDownloadSinglePhoto(activeLightboxPhoto)}
+                  className="min-w-[38px] min-h-[38px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white inline-flex items-center justify-center cursor-pointer"
+                  aria-label="ดาวน์โหลดรูปนี้"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(null)}
+                  className="min-w-[38px] min-h-[38px] rounded-lg bg-slate-800 hover:bg-slate-700 text-white inline-flex items-center justify-center cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative flex-1 bg-slate-950 flex items-center justify-center p-2 sm:p-4 min-h-[300px]">
+              <GalleryImage
+                src={activeLightboxPhoto.imageUrl}
+                alt={`${currentModel.name} ${activeLightboxPhoto.colorName} ${activeLightboxPhoto.angleLabel}`}
+                className="max-h-[75vh] w-auto object-contain rounded-lg"
+              />
+
+              {filteredPhotos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex(
+                        (lightboxIndex - 1 + filteredPhotos.length) %
+                          filteredPhotos.length
+                      )
+                    }
+                    className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-slate-950/80 hover:bg-slate-900 text-white inline-flex items-center justify-center border border-white/15 cursor-pointer"
+                    aria-label="ภาพก่อนหน้า"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex((lightboxIndex + 1) % filteredPhotos.length)
+                    }
+                    className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-slate-950/80 hover:bg-slate-900 text-white inline-flex items-center justify-center border border-white/15 cursor-pointer"
+                    aria-label="ภาพถัดไป"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

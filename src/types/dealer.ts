@@ -244,3 +244,14 @@ export interface CalculatedQuote {
   customDeliveryTotal: number;
   totalDeliveryCashDue: number;
 }
+
+export interface BrochureAsset {
+  id: string;
+  title: string;
+  modelTag: string;
+  imageUrl: string;
+  highlights: string;
+  matchedModelIds: string[];
+  isCustom?: boolean;
+}
+

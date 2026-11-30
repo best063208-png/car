@@ -49,6 +49,7 @@ interface StepWizardProps {
   onSaveBenefitsToModel: (trimId: string, benefits: BenefitCategories) => void;
   onSaveSpecialInterestDefault: (config: SpecialInterestDefaultConfig) => void;
   onDeleteSpecialInterestPreset: (presetId: string) => void;
+  onSaveAnonymousModePermanent?: (enabled: boolean) => void;
   onOpenBenefitsPage: () => void;
   onCopyLineText?: () => void;
 }
@@ -100,6 +101,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
   onSaveBenefitsToModel,
   onSaveSpecialInterestDefault,
   onDeleteSpecialInterestPreset,
+  onSaveAnonymousModePermanent,
   onOpenBenefitsPage,
   onCopyLineText,
 }) => {
@@ -2621,7 +2623,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </div>
 
                 {/* Anonymous Quote-Only Mode Toggle */}
-                <div className="pt-2">
+                <div className="pt-2 space-y-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2677,6 +2679,44 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                       {state.anonymousMode ? 'เปิดใช้งาน' : 'ปิดอยู่'}
                     </span>
                   </button>
+
+                  {onSaveAnonymousModePermanent && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+                      <span className="text-xs text-slate-600 dark:text-slate-400">
+                        {Boolean(settings.defaultAnonymousMode) ===
+                        Boolean(state.anonymousMode)
+                          ? 'บันทึกสถานะโหมดไม่ระบุตัวตนนี้ไว้เป็นค่าถาวรแล้ว (ใช้ตลอดทุกใบ)'
+                          : 'กดบันทึกเพื่อให้สถานะนี้เปิด/ปิดค้างไว้ตลอด ไม่ต้องตั้งค่าใหม่ทุกครั้ง'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveAnonymousModePermanent(
+                            Boolean(state.anonymousMode)
+                          )
+                        }
+                        className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                          Boolean(settings.defaultAnonymousMode) ===
+                          Boolean(state.anonymousMode)
+                            ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                            : 'btn-gold-copper shadow-sm'
+                        }`}
+                      >
+                        {Boolean(settings.defaultAnonymousMode) ===
+                        Boolean(state.anonymousMode) ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Save className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {Boolean(settings.defaultAnonymousMode) ===
+                          Boolean(state.anonymousMode)
+                            ? 'บันทึกจำค่าตลอดแล้ว'
+                            : 'บันทึกให้อยู่ตลอด'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>

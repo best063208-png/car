@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -18,6 +19,7 @@ import {
   MessageSquare,
   Palette,
   Printer,
+  Save,
   Send,
   Share2,
 } from 'lucide-react';
@@ -51,6 +53,7 @@ interface QuotationPreviewViewProps {
   onCreateNewQuote: () => void;
   onDuplicateActiveQuote: () => void;
   onToggleAnonymousMode: () => void;
+  onSaveAnonymousModePermanent: (enabled: boolean) => void;
   onCopyText: () => void;
   onShareImage: () => void;
   onExportImage: (format: ExportImageFormat) => void;
@@ -109,6 +112,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   onCreateNewQuote,
   onDuplicateActiveQuote,
   onToggleAnonymousMode,
+  onSaveAnonymousModePermanent,
   onCopyText,
   onShareImage,
   onExportImage,
@@ -293,25 +297,49 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               </div>
 
               {previewMode === 'single' && (
-                <button
-                  type="button"
-                  aria-pressed={isAnonymous}
-                  onClick={onToggleAnonymousMode}
-                  className={`min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
-                    isAnonymous
-                      ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-sm'
-                      : 'bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
-                  }`}
-                >
-                  {isAnonymous ? (
-                    <EyeOff className="w-3.5 h-3.5 text-amber-300" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" />
-                  )}
-                  {isAnonymous
-                    ? 'โหมดไม่ระบุตัวตน: เปิด'
-                    : 'โหมดไม่ระบุตัวตน: ปิด'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={isAnonymous}
+                    onClick={onToggleAnonymousMode}
+                    className={`min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+                      isAnonymous
+                        ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-sm'
+                        : 'bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                    }`}
+                  >
+                    {isAnonymous ? (
+                      <EyeOff className="w-3.5 h-3.5 text-amber-300" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                    {isAnonymous
+                      ? 'โหมดไม่ระบุตัวตน: เปิด'
+                      : 'โหมดไม่ระบุตัวตน: ปิด'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onSaveAnonymousModePermanent(isAnonymous)}
+                    className={`min-h-[42px] px-3 py-2 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+                      Boolean(settings.defaultAnonymousMode) === isAnonymous
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                        : 'btn-gold-copper border-amber-400 shadow-sm'
+                    }`}
+                    title="บันทึกสถานะโหมดไม่ระบุตัวตนนี้ไว้ใช้ถาวรทุกครั้ง"
+                  >
+                    {Boolean(settings.defaultAnonymousMode) === isAnonymous ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {Boolean(settings.defaultAnonymousMode) === isAnonymous
+                        ? 'บันทึกจำค่าตลอดแล้ว'
+                        : 'บันทึกให้อยู่ตลอด'}
+                    </span>
+                  </button>
+                </>
               )}
 
               <button

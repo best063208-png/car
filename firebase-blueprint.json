@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "SharedBrochurePackage": {
+      "title": "SharedBrochurePackage",
+      "description": "Public-shareable brochure and detailed car quotation package created by a verified sales advisor (no customer PII stored).",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "customerLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "modelName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "trimName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "customMessage": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "brochureUrls": {
+          "type": "array"
+        },
+        "quotePayload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareId",
+        "ownerUid",
+        "title",
+        "customerLabel",
+        "modelName",
+        "trimName",
+        "customMessage",
+        "brochureUrls",
+        "quotePayload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UploadedBrochureAsset": {
+      "title": "UploadedBrochureAsset",
+      "description": "Metadata reference for a brochure or promo image uploaded to the website by a sales advisor.",
+      "type": "object",
+      "properties": {
+        "uploadId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "modelTag": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uploadId",
+        "ownerUid",
+        "title",
+        "modelTag",
+        "imageUrl",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/sharedBrochures/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/SharedBrochurePackage"
+      },
+      "description": "Persistent shared brochure and detailed quotation packages accessible individually via unguessable shareId links and managed by their creating sales advisor."
+    },
+    "/uploadedBrochures/{uploadId}": {
+      "schema": {
+        "$ref": "#/entities/UploadedBrochureAsset"
+      },
+      "description": "Online brochure image references uploaded to the website by the sales advisor."
+    }
+  }
+}

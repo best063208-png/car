@@ -8,11 +8,13 @@ import {
   X,
 } from 'lucide-react';
 import { BenefitsView } from './components/BenefitsView';
+import { BrochureShareView } from './components/BrochureShareView';
 import { FinanceSubmissionView } from './components/FinanceSubmissionView';
 import { QuotationPreviewView } from './components/QuotationPreviewView';
 import { QuotationSheet } from './components/QuotationSheet';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { StepWizard } from './components/StepWizard';
+import { VehicleColorsGalleryView } from './components/VehicleColorsGalleryView';
 import {
   ALL_BENEFIT_KEYS,
   createInitialQuoteState,
@@ -45,7 +47,14 @@ import {
   getLineShareUrl,
 } from './utils/finance';
 
-type AppView = 'calculator' | 'benefits' | 'quotation' | 'finance' | 'settings';
+type AppView =
+  | 'calculator'
+  | 'benefits'
+  | 'quotation'
+  | 'brochure'
+  | 'gallery'
+  | 'finance'
+  | 'settings';
 export type ThemeMode = 'light' | 'dark';
 
 const SETTINGS_STORAGE_KEY = 'jin_motor_dealer_settings_v2';
@@ -717,10 +726,55 @@ export default function App() {
     }
   };
 
-  const handleSaveSettings = (nextSettings: DealerSettings) => {
+  const handleSaveAnonymousModePermanent = (enabled: boolean) => {
     const savedAt = new Date().toISOString();
+    const nextSettings: DealerSettings = {
+      ...settings,
+      defaultAnonymousMode: enabled,
+    };
     setSettings(nextSettings);
     setLastSavedAt(savedAt);
+    setQuoteSessions((prevList) =>
+      prevList.map((item) => ({
+        ...item,
+        state: {
+          ...item.state,
+          anonymousMode: enabled,
+        },
+      }))
+    );
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+      localStorage.setItem(SETTINGS_SAVED_AT_KEY, savedAt);
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+    showToast(
+      enabled
+        ? 'บันทึกโหมดไม่ระบุตัวตนไว้ตลอดแล้ว (เปิดใช้งานอัตโนมัติทุกใบเสนอราคา)'
+        : 'บันทึกปิดโหมดไม่ระบุตัวตนถาวรแล้ว (แสดงข้อมูลโชว์รูมและเซลส์ตามปกติ)'
+    );
+  };
+
+  const handleSaveSettings = (nextSettings: DealerSettings) => {
+    const savedAt = new Date().toISOString();
+    const anonChanged =
+      Boolean(nextSettings.defaultAnonymousMode) !==
+      Boolean(settings.defaultAnonymousMode);
+    setSettings(nextSettings);
+    setLastSavedAt(savedAt);
+    if (anonChanged) {
+      const nextAnon = Boolean(nextSettings.defaultAnonymousMode);
+      setQuoteSessions((prevList) =>
+        prevList.map((item) => ({
+          ...item,
+          state: {
+            ...item.state,
+            anonymousMode: nextAnon,
+          },
+        }))
+      );
+    }
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
       localStorage.setItem(SETTINGS_SAVED_AT_KEY, savedAt);
@@ -831,6 +885,8 @@ export default function App() {
     { id: 'calculator', label: 'กรอก 5 ขั้นตอน' },
     { id: 'benefits', label: 'สิทธิประโยชน์' },
     { id: 'quotation', label: 'ใบเสนอราคา' },
+    { id: 'brochure', label: 'ส่งใบโบรชัวร์' },
+    { id: 'gallery', label: 'สีรถและภาพประกอบ' },
     { id: 'finance', label: 'ส่งงานไฟแนนซ์' },
     { id: 'settings', label: 'ตั้งค่า' },
   ];
@@ -862,8 +918,8 @@ export default function App() {
               : settings.showroom.showroomName || 'JIN MOTOR'}
           </button>
 
-          {/* Zone 2: 4 Single-line Nav Links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+          {/* Zone 2: Single-line Nav Links */}
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium">
             {navItems.map((item) => {
               const isActive = activeView === item.id;
               return (
@@ -933,6 +989,7 @@ export default function App() {
             onSaveBenefitsToModel={handleSaveBenefitsToModel}
             onSaveSpecialInterestDefault={handleSaveSpecialInterestDefault}
             onDeleteSpecialInterestPreset={handleDeleteSpecialInterestPreset}
+            onSaveAnonymousModePermanent={handleSaveAnonymousModePermanent}
             onOpenBenefitsPage={() => setActiveView('benefits')}
             onCopyLineText={handleCopyText}
           />
@@ -980,6 +1037,7 @@ export default function App() {
                   : 'ปิดโหมดไม่ระบุตัวตน (แสดงข้อมูลโชว์รูมและเซลส์)'
               );
             }}
+            onSaveAnonymousModePermanent={handleSaveAnonymousModePermanent}
             onCopyText={handleCopyText}
             onShareImage={handleShareImage}
             onExportImage={handleExportImage}
@@ -991,6 +1049,31 @@ export default function App() {
               setActiveView('settings');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+          />
+        )}
+
+        {activeView === 'brochure' && (
+          <BrochureShareView
+            settings={settings}
+            quoteSessions={quoteSessions}
+            activeQuoteId={activeSession.id}
+            onSelectQuoteSession={(sessionId) => setActiveQuoteId(sessionId)}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeView === 'gallery' && (
+          <VehicleColorsGalleryView
+            settings={settings}
+            activeSession={activeSession}
+            onUpdateQuoteColor={(colorName) => {
+              updateActiveQuoteState((prev) => ({
+                ...prev,
+                vehicleColor: colorName,
+              }));
+              showToast(`บันทึกสีรถ "${colorName}" ลงในใบเสนอราคาและข้อมูลส่งงานไฟแนนซ์แล้ว`);
+            }}
+            onNotify={showToast}
           />
         )}
 
