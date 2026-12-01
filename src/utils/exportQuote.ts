@@ -336,16 +336,20 @@ export async function shareFinanceFilesOnly(
     }
   }
 
-  files.forEach((file, idx) => {
+  for (let idx = 0; idx < files.length; idx++) {
+    const file = files[idx];
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = file.name || `ใบจอง_${idx + 1}.jpg`;
+    link.download = file.name || `รูปภาพ_${idx + 1}.jpg`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-  });
+    if (idx < files.length - 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    }
+  }
 
   return 'downloaded';
 }

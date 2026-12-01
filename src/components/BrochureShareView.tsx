@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   FileText,
+  Image as ImageIcon,
   ImagePlus,
   MessageSquare,
   RotateCcw,
@@ -27,6 +28,7 @@ import {
   exportQuotationAsImage,
   exportQuotationAsPdf,
   renderNodeToImageDataUrl,
+  shareFinanceFilesOnly,
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
 import { calculateQuote, formatTHB, getLineShareUrl } from '../utils/finance';
@@ -252,46 +254,68 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
     }
   };
 
+  const buildBrochureImageFiles = async (
+    brochures: BrochureAsset[]
+  ): Promise<File[]> => {
+    const files: File[] = [];
+    for (let i = 0; i < brochures.length; i++) {
+      const brochure = brochures[i];
+      try {
+        const res = await fetch(brochure.imageUrl);
+        const blob = await res.blob();
+        const ext = blob.type.includes('png')
+          ? 'png'
+          : blob.type.includes('webp')
+          ? 'webp'
+          : 'jpg';
+        const safeTag = brochure.modelTag
+          .replace(/\s+/g, '_')
+          .replace(/[^\w\u0E00-\u0E7F-]/g, '');
+        files.push(
+          new File([blob], `โบรชัวร์_${safeTag || i + 1}_${i + 1}.${ext}`, {
+            type: blob.type || 'image/jpeg',
+          })
+        );
+      } catch {
+        // Skip failed fetch gracefully
+      }
+    }
+    return files;
+  };
+
+  const buildQuotationImageFile = async (): Promise<File | null> => {
+    if (!exportSheetRef.current) return null;
+    try {
+      const dataUrl = await renderNodeToImageDataUrl(
+        exportSheetRef.current,
+        'png'
+      );
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const safeName =
+        `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
+          .replace(/\s+/g, '_')
+          .replace(/[^\w\u0E00-\u0E7F-]/g, '');
+      return new File([blob], `${safeName}.png`, {
+        type: 'image/png',
+      });
+    } catch {
+      return null;
+    }
+  };
+
   const handleShareImagesAndText = async () => {
+    if (selectedBrochures.length === 0 && !includeQuotationImageInShare) {
+      onNotify('กรุณาเลือกรูปโบรชัวร์หรือติ๊กแนบใบเสนอราคาอย่างน้อย 1 รูป');
+      return;
+    }
     setIsSharingLine(true);
     try {
-      const files: File[] = [];
-      for (let i = 0; i < selectedBrochures.length; i++) {
-        const brochure = selectedBrochures[i];
-        try {
-          const res = await fetch(brochure.imageUrl);
-          const blob = await res.blob();
-          const ext = blob.type.includes('png') ? 'png' : 'jpg';
-          files.push(
-            new File([blob], `โบรชัวร์_${i + 1}.${ext}`, {
-              type: blob.type || 'image/jpeg',
-            })
-          );
-        } catch {
-          // Skip failed fetch gracefully
-        }
-      }
+      const files = await buildBrochureImageFiles(selectedBrochures);
 
-      if (includeQuotationImageInShare && exportSheetRef.current) {
-        try {
-          const dataUrl = await renderNodeToImageDataUrl(
-            exportSheetRef.current,
-            'png'
-          );
-          const res = await fetch(dataUrl);
-          const blob = await res.blob();
-          const safeName =
-            `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
-              .replace(/\s+/g, '_')
-              .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-          files.push(
-            new File([blob], `${safeName}.png`, {
-              type: 'image/png',
-            })
-          );
-        } catch {
-          // Proceed with brochure images even if sheet render fails
-        }
+      if (includeQuotationImageInShare) {
+        const quoteFile = await buildQuotationImageFile();
+        if (quoteFile) files.push(quoteFile);
       }
 
       const result = await shareFinanceSubmissionToLine(
@@ -300,24 +324,103 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
         `โบรชัวร์และใบเสนอราคา ${calc.trim.modelName}`
       );
       if (result === 'shared_with_files' || result === 'shared_text_only') {
-        onNotify('เปิดหน้าต่างแชร์รูปพร้อมข้อความเรียบร้อยแล้ว');
+        onNotify('เปิดหน้าต่างแชร์รูปโบรชัวร์พร้อมข้อความเข้า LINE แล้ว');
       } else if (result === 'shared_files_only') {
         await navigator.clipboard.writeText(customMessage).catch(() => {});
         onNotify(
-          'เปิดแชร์รูปภาพแล้ว และคัดลอกข้อความไว้ในคลิปบอร์ดให้วางต่อในแชทได้เลย'
+          'เปิดแชร์รูปภาพแล้ว และคัดลอกข้อความไว้ในคลิปบอร์ดให้วางต่อในแชท LINE ได้ทันที'
+        );
+      } else if (result === 'permission_denied') {
+        onNotify(
+          'เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดดาวน์โหลดรูปโบรชัวร์แล้วส่งเข้า LINE'
         );
       } else {
         await navigator.clipboard.writeText(customMessage).catch(() => {});
+        if (files.length > 0) {
+          await shareFinanceFilesOnly(
+            files,
+            `โบรชัวร์ ${calc.trim.modelName}`
+          );
+        }
         window.open(
           getLineShareUrl(customMessage),
           '_blank',
           'noopener,noreferrer'
         );
-        onNotify('คัดลอกข้อความและเปิดหน้าต่างส่งเข้า LINE แล้ว');
+        onNotify(
+          files.length > 0
+            ? `บันทึกรูปภาพ ${files.length} รูป คัดลอกข้อความ และเปิดหน้าต่าง LINE แล้ว`
+            : 'คัดลอกข้อความและเปิดหน้าต่างส่งเข้า LINE แล้ว'
+        );
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError')) {
-        onNotify('ไม่สามารถแชร์อัตโนมัติได้ กรุณาใช้ปุ่มคัดลอกหรือเปิดแชท LINE');
+        onNotify('ไม่สามารถแชร์อัตโนมัติได้ กรุณาใช้ปุ่มคัดลอกหรือดาวน์โหลดรูป');
+      }
+    } finally {
+      setIsSharingLine(false);
+    }
+  };
+
+  const handleShareImagesOnly = async () => {
+    if (selectedBrochures.length === 0 && !includeQuotationImageInShare) {
+      onNotify('กรุณาเลือกรูปโบรชัวร์อย่างน้อย 1 รูป');
+      return;
+    }
+    setIsSharingLine(true);
+    try {
+      const files = await buildBrochureImageFiles(selectedBrochures);
+      if (includeQuotationImageInShare) {
+        const quoteFile = await buildQuotationImageFile();
+        if (quoteFile) files.push(quoteFile);
+      }
+      if (files.length === 0) {
+        onNotify('ไม่สามารถเตรียมไฟล์รูปโบรชัวร์ได้');
+        return;
+      }
+      const res = await shareFinanceFilesOnly(
+        files,
+        `รูปโบรชัวร์ ${calc.trim.modelName}`
+      );
+      if (res === 'shared') {
+        onNotify('เปิดหน้าต่างส่งรูปโบรชัวร์เข้า LINE เรียบร้อยแล้ว');
+      } else if (res === 'permission_denied') {
+        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดดาวน์โหลดรูปแทน');
+      } else {
+        onNotify(
+          `บันทึกรูปภาพ ${files.length} รูปแล้ว สามารถแนบส่งเป็นรูปในแชท LINE ได้ทันที`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('ไม่สามารถส่งรูปอัตโนมัติได้ กรุณากดดาวน์โหลดรูป');
+      }
+    } finally {
+      setIsSharingLine(false);
+    }
+  };
+
+  const handleShareSingleBrochureToLine = async (item: BrochureAsset) => {
+    setIsSharingLine(true);
+    try {
+      const files = await buildBrochureImageFiles([item]);
+      if (files.length === 0) {
+        onNotify('ไม่สามารถเตรียมไฟล์รูปโบรชัวร์ได้');
+        return;
+      }
+      const res = await shareFinanceFilesOnly(files, item.title);
+      if (res === 'shared') {
+        onNotify(`เปิดหน้าต่างส่งรูป ${item.modelTag} เข้า LINE แล้ว`);
+      } else if (res === 'permission_denied') {
+        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดดาวน์โหลดรูปแทน');
+      } else {
+        onNotify(
+          `บันทึกรูปโบรชัวร์ ${item.modelTag} แล้ว สามารถส่งในแชท LINE ได้ทันที`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('ไม่สามารถส่งรูปโบรชัวร์ได้ กรุณากดดาวน์โหลดรูป');
       }
     } finally {
       setIsSharingLine(false);
@@ -328,10 +431,15 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
     try {
       const res = await fetch(item.imageUrl);
       const blob = await res.blob();
+      const ext = blob.type.includes('png')
+        ? 'png'
+        : blob.type.includes('webp')
+        ? 'webp'
+        : 'jpg';
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${item.modelTag.replace(/\s+/g, '_')}_brochure.jpg`;
+      link.download = `${item.modelTag.replace(/\s+/g, '_')}_brochure.${ext}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -520,11 +628,11 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex items-center gap-1.5 pt-1">
                         <button
                           type="button"
                           onClick={() => toggleBrochureSelection(item.id)}
-                          className={`flex-1 min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`flex-1 min-h-[40px] px-2.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                             isSelected
                               ? 'btn-gold-copper'
                               : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
@@ -532,6 +640,17 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
                           <span>{isSelected ? 'เลือกแนบแล้ว' : 'เลือกแนบส่ง'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isSharingLine}
+                          onClick={() => handleShareSingleBrochureToLine(item)}
+                          className="min-h-[40px] px-2.5 py-1.5 text-[11px] font-bold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-lg inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
+                          title="ส่งรูปโบรชัวร์นี้เข้า LINE"
+                        >
+                          <Share2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>ส่งเข้า LINE</span>
                         </button>
 
                         <button
@@ -875,7 +994,22 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                       ? 'กำลังเตรียมรูปและข้อความ...'
                       : `ส่งรูปโบรชัวร์ (${selectedBrochures.length} รูป${
                           includeQuotationImageInShare ? ' + ใบเสนอราคา' : ''
-                        }) + ข้อความ`}
+                        }) + ข้อความเข้า LINE`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSharingLine}
+                  onClick={handleShareImagesOnly}
+                  className="w-full min-h-[44px] px-4 py-2.5 text-xs sm:text-sm font-bold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <ImageIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    {`ส่งใบโบรชัวร์เป็นรูปภาพเข้า LINE (${
+                      selectedBrochures.length +
+                      (includeQuotationImageInShare ? 1 : 0)
+                    } รูป)`}
                   </span>
                 </button>
 
@@ -900,7 +1034,7 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                     className="min-h-[44px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5 text-[#06C755]" />
-                    <span>ส่งข้อความเข้า LINE</span>
+                    <span>ส่งเฉพาะข้อความเข้า LINE</span>
                   </a>
                 </div>
               </div>

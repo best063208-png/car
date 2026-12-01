@@ -10,6 +10,7 @@ import {
 import { BenefitsView } from './components/BenefitsView';
 import { BrochureShareView } from './components/BrochureShareView';
 import { FinanceSubmissionView } from './components/FinanceSubmissionView';
+import { PaymentComparisonPanel } from './components/PaymentComparisonPanel';
 import { QuotationPreviewView } from './components/QuotationPreviewView';
 import { QuotationSheet } from './components/QuotationSheet';
 import { SettingsTab, SettingsView } from './components/SettingsView';
@@ -26,6 +27,7 @@ import {
   BenefitCategories,
   DealerSettings,
   FinanceAttachment,
+  PaymentComparisonPlanInput,
   QuoteSession,
   QuoteState,
   SavedSpecialInterestPreset,
@@ -49,6 +51,7 @@ import {
 
 type AppView =
   | 'calculator'
+  | 'comparison'
   | 'benefits'
   | 'quotation'
   | 'brochure'
@@ -883,6 +886,7 @@ export default function App() {
 
   const navItems: { id: AppView; label: string }[] = [
     { id: 'calculator', label: 'กรอก 5 ขั้นตอน' },
+    { id: 'comparison', label: 'เปรียบเทียบค่างวดหลายงวด' },
     { id: 'benefits', label: 'สิทธิประโยชน์' },
     { id: 'quotation', label: 'ใบเสนอราคา' },
     { id: 'brochure', label: 'ส่งใบโบรชัวร์' },
@@ -919,7 +923,7 @@ export default function App() {
           </button>
 
           {/* Zone 2: Single-line Nav Links */}
-          <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium">
+          <nav className="hidden md:flex items-center gap-3 lg:gap-5 overflow-x-auto text-xs lg:text-sm font-medium">
             {navItems.map((item) => {
               const isActive = activeView === item.id;
               return (
@@ -992,6 +996,34 @@ export default function App() {
             onSaveAnonymousModePermanent={handleSaveAnonymousModePermanent}
             onOpenBenefitsPage={() => setActiveView('benefits')}
             onCopyLineText={handleCopyText}
+          />
+        )}
+
+        {activeView === 'comparison' && (
+          <PaymentComparisonPanel
+            settings={settings}
+            state={activeSession.state}
+            calc={calc}
+            onApplyPlanToQuote={(
+              plan: PaymentComparisonPlanInput,
+              trimId: string
+            ) => {
+              const chosenTrim = settings.trims.find((t) => t.id === trimId);
+              updateActiveQuoteState((p) => ({
+                ...p,
+                selectedTrimId: chosenTrim ? chosenTrim.id : p.selectedTrimId,
+                purchaseType: 'finance',
+                downMode: plan.downMode,
+                downPercentInput: plan.downPercent,
+                downAmountInput: plan.downAmount,
+                tenorMonths: plan.tenorMonths,
+                customInterestRate: plan.customInterestRate,
+              }));
+              showToast(
+                `นำเงื่อนไข ${plan.label} (${plan.tenorMonths} งวด) ไปใช้ในใบเสนอราคาแล้ว`
+              );
+            }}
+            onNotify={showToast}
           />
         )}
 

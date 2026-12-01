@@ -8,6 +8,7 @@ import {
   Eye,
   ImageOff,
   ImagePlus,
+  LayoutGrid,
   MessageSquare,
   RotateCcw,
   Send,
@@ -30,9 +31,12 @@ import {
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
 import { calculateQuote, getLineShareUrl } from '../utils/finance';
+import { buildVehicleGalleryCollageDataUrl } from '../utils/galleryCollage';
 
 const POLITE_ENDING_STORAGE_KEY = 'jin_motor_sales_polite_ending_v1';
+const GALLERY_SEND_STYLE_KEY = 'jin_motor_gallery_send_style_v1';
 type SalesPoliteEnding = 'neutral' | 'ka' | 'krub';
+type GallerySendStyle = 'collage' | 'batch_files';
 
 interface VehicleColorsGalleryViewProps {
   settings: DealerSettings;
@@ -109,6 +113,20 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
   const [isSharing, setIsSharing] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [sendStyle, setSendStyle] = useState<GallerySendStyle>(() => {
+    try {
+      const saved = localStorage.getItem(GALLERY_SEND_STYLE_KEY);
+      if (saved === 'collage' || saved === 'batch_files') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'collage';
+  });
+  const [collagePreview, setCollagePreview] = useState<{
+    dataUrl: string;
+    filename: string;
+    count: number;
+  } | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const gallerySectionRef = useRef<HTMLElement | null>(null);
@@ -121,6 +139,14 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
       // Ignore storage errors
     }
   }, [politeEnding]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GALLERY_SEND_STYLE_KEY, sendStyle);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [sendStyle]);
 
   useEffect(() => {
     return () => {
@@ -285,27 +311,25 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
   };
 
   const buildImageFiles = async (photos: VehicleGalleryPhoto[]): Promise<File[]> => {
-    const files: File[] = [];
-    for (let i = 0; i < photos.length; i++) {
-      const photo = photos[i];
-      try {
-        const res = await fetch(photo.imageUrl);
-        const blob = await res.blob();
-        const ext = blob.type.includes('png') ? 'png' : 'jpg';
-        const cleanModel = currentModel.name.replace(/[^\w\u0E00-\u0E7F]+/g, '_');
-        const cleanAngle = `${photo.colorName}_${photo.angleLabel}`
-          .replace(/[^\w\u0E00-\u0E7F]+/g, '_')
-          .slice(0, 40);
-        files.push(
-          new File([blob], `${cleanModel}_${cleanAngle}_${i + 1}.${ext}`, {
+    const results = await Promise.all(
+      photos.map(async (photo, i) => {
+        try {
+          const res = await fetch(photo.imageUrl);
+          const blob = await res.blob();
+          const ext = blob.type.includes('png') ? 'png' : 'jpg';
+          const cleanModel = currentModel.name.replace(/[^\w\u0E00-\u0E7F]+/g, '_');
+          const cleanAngle = `${photo.colorName}_${photo.angleLabel}`
+            .replace(/[^\w\u0E00-\u0E7F]+/g, '_')
+            .slice(0, 40);
+          return new File([blob], `${cleanModel}_${cleanAngle}_${i + 1}.${ext}`, {
             type: blob.type || 'image/jpeg',
-          })
-        );
-      } catch {
-        // Skip failed file fetch gracefully
-      }
-    }
-    return files;
+          });
+        } catch {
+          return null;
+        }
+      })
+    );
+    return results.filter((f): f is File => f !== null);
   };
 
   const handleDownloadSinglePhoto = async (photo: VehicleGalleryPhoto) => {
@@ -338,6 +362,127 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
     }
     for (let i = 0; i < targets.length; i++) {
       await handleDownloadSinglePhoto(targets[i]);
+      if (i < targets.length - 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 220));
+      }
+    }
+  };
+
+  const handleShareCollageWithLine = async (
+    overridePhotos?: VehicleGalleryPhoto[],
+    overrideCaption?: string
+  ) => {
+    const targets = overridePhotos || selectedPhotos;
+    if (targets.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพอย่างน้อย 1 รูป');
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      const { blob, filename } = await buildVehicleGalleryCollageDataUrl({
+        modelName: currentModel.name,
+        photos: targets,
+        showroomName: settings.showroom.showroomName,
+        salesName: settings.showroom.salesName,
+        salesPhone: settings.showroom.salesPhone,
+        anonymousMode: activeSession.state.anonymousMode,
+      });
+      const collageFile = new File([blob], filename, { type: 'image/png' });
+      const caption = overrideCaption ?? customMessage;
+
+      const result = await shareFinanceSubmissionToLine(
+        [collageFile],
+        caption,
+        `${currentModel.name} (รวม ${targets.length} ภาพ)`
+      );
+
+      if (result === 'shared_with_files' || result === 'shared_text_only') {
+        onNotify(
+          `เปิดหน้าต่างส่งภาพรวม ${targets.length} มุมพร้อมข้อความเข้า LINE แล้ว`
+        );
+      } else if (result === 'shared_files_only') {
+        await navigator.clipboard.writeText(caption).catch(() => {});
+        onNotify(
+          `เปิดแชร์ภาพรวม ${targets.length} มุมแล้ว และคัดลอกข้อความไว้ให้วางใน LINE ได้ทันที`
+        );
+      } else if (result === 'permission_denied') {
+        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดโหลดภาพรวม (PNG) เพื่อส่งเข้า LINE');
+      } else {
+        await navigator.clipboard.writeText(caption).catch(() => {});
+        await shareFinanceFilesOnly([collageFile], currentModel.name);
+        window.open(getLineShareUrl(caption), '_blank', 'noopener,noreferrer');
+        onNotify(
+          `รวม ${targets.length} ภาพเป็นไฟล์เดียว คัดลอกข้อความ และเปิดหน้าต่าง LINE แล้ว`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('ไม่สามารถรวมและแชร์รูปภาพได้ กรุณาลองกดโหลดภาพรวม (PNG)');
+      }
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handlePreviewCollage = async () => {
+    if (selectedPhotos.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพที่ต้องการรวมอย่างน้อย 1 รูป');
+      return;
+    }
+    setIsSharing(true);
+    try {
+      const { dataUrl, filename } = await buildVehicleGalleryCollageDataUrl({
+        modelName: currentModel.name,
+        photos: selectedPhotos,
+        showroomName: settings.showroom.showroomName,
+        salesName: settings.showroom.salesName,
+        salesPhone: settings.showroom.salesPhone,
+        anonymousMode: activeSession.state.anonymousMode,
+      });
+      setCollagePreview({
+        dataUrl,
+        filename,
+        count: selectedPhotos.length,
+      });
+    } catch {
+      onNotify('ไม่สามารถสร้างภาพตัวอย่างรวมมุมได้');
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleDownloadCollage = async () => {
+    if (selectedPhotos.length === 0) {
+      onNotify('กรุณาเลือกรูปภาพที่ต้องการรวมอย่างน้อย 1 รูป');
+      return;
+    }
+    setIsSharing(true);
+    try {
+      const { blob, filename } = await buildVehicleGalleryCollageDataUrl({
+        modelName: currentModel.name,
+        photos: selectedPhotos,
+        showroomName: settings.showroom.showroomName,
+        salesName: settings.showroom.salesName,
+        salesPhone: settings.showroom.salesPhone,
+        anonymousMode: activeSession.state.anonymousMode,
+      });
+      const file = new File([blob], filename, { type: 'image/png' });
+      const res = await shareFinanceFilesOnly(
+        [file],
+        `${currentModel.name} (รวม ${selectedPhotos.length} ภาพ)`
+      );
+      if (res === 'shared') {
+        onNotify('เปิดหน้าต่างบันทึกรูปภาพรวมมุมเรียบร้อยแล้ว');
+      } else {
+        onNotify(`ดาวน์โหลดภาพรวม ${selectedPhotos.length} มุมเรียบร้อยแล้ว`);
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify('ไม่สามารถสร้างไฟล์ภาพรวมมุมได้');
+      }
+    } finally {
+      setIsSharing(false);
     }
   };
 
@@ -362,23 +507,25 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
       );
 
       if (result === 'shared_with_files' || result === 'shared_text_only') {
-        onNotify('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
+        onNotify(`เปิดหน้าต่างแชร์ ${files.length} รูปพร้อมกันเข้า LINE แล้ว`);
       } else if (result === 'shared_files_only') {
         await navigator.clipboard.writeText(caption).catch(() => {});
         onNotify(
-          'เปิดแชร์รูปภาพแล้ว และคัดลอกข้อความไว้ในคลิปบอร์ดให้วางต่อในแชท LINE ได้ทันที'
+          `เปิดแชร์ ${files.length} รูปพร้อมกันแล้ว และคัดลอกข้อความไว้ในคลิปบอร์ดให้วางต่อในแชท LINE ได้ทันที`
         );
       } else if (result === 'permission_denied') {
-        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณากดดาวน์โหลดรูปแล้วส่งในแชท LINE');
+        onNotify('เบราว์เซอร์จำกัดสิทธิ์การแชร์ กรุณาใช้ปุ่มส่งรวมเป็นภาพเดียว');
       } else {
         await navigator.clipboard.writeText(caption).catch(() => {});
         await shareFinanceFilesOnly(files, currentModel.name);
         window.open(getLineShareUrl(caption), '_blank', 'noopener,noreferrer');
-        onNotify('บันทึกรูปภาพ คัดลอกข้อความ และเปิดหน้าต่าง LINE ให้แล้ว');
+        onNotify(
+          `บันทึกรูปภาพทั้ง ${files.length} รูปพร้อมข้อความ และเปิดหน้าต่าง LINE แล้ว`
+        );
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError')) {
-        onNotify('ไม่สามารถแชร์รูปอัตโนมัติได้ กรุณาลองกดดาวน์โหลดรูปแล้วส่งเข้า LINE');
+        onNotify('ไม่สามารถแชร์รูปอัตโนมัติได้ กรุณาลองใช้ปุ่มส่งรวมเป็นภาพเดียว');
       }
     } finally {
       setIsSharing(false);
@@ -398,11 +545,11 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
         `${currentModel.name} (${files.length} ภาพ)`
       );
       if (res === 'shared') {
-        onNotify('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
+        onNotify(`เปิดหน้าต่างแชร์ทั้ง ${files.length} รูปพร้อมกันเข้า LINE แล้ว`);
       } else if (res === 'permission_denied') {
         onNotify('ไม่ได้รับสิทธิ์แชร์อัตโนมัติ กรุณากดปุ่มดาวน์โหลด');
       } else {
-        onNotify(`ดาวน์โหลดรูปภาพ ${files.length} รูปเพื่อส่งต่อเข้า LINE แล้ว`);
+        onNotify(`ดาวน์โหลดรูปภาพทั้ง ${files.length} รูปเพื่อส่งพร้อมกันเข้า LINE แล้ว`);
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError')) {
@@ -411,6 +558,16 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
     } finally {
       setIsSharing(false);
     }
+  };
+
+  const handleQuickColorShare = (
+    photos: VehicleGalleryPhoto[],
+    caption: string
+  ) => {
+    if (sendStyle === 'collage') {
+      return handleShareCollageWithLine(photos, caption);
+    }
+    return handleShareSelectedWithLine(photos, caption);
   };
 
   const handleCopyMessage = async () => {
@@ -539,7 +696,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
 
       {/* Section 1: สีตัวถังภายนอก (Exterior Colors) */}
       <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
             <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
               1. สีตัวถังภายนอก (Exterior Colors)
@@ -548,9 +705,33 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               สีตัวถังที่มีจำหน่ายทั้งหมด {currentModel.exteriorColors.length} สี
             </h2>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            แตะที่การ์ดสีเพื่อกรองดูทุกมุม หรือกดเลือกส่งเข้า LINE ได้ทั้งชุด
-          </span>
+
+          <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setSendStyle('collage')}
+              className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                sendStyle === 'collage'
+                  ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>ส่งรวมทุกมุมใน 1 ภาพ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSendStyle('batch_files')}
+              className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                sendStyle === 'batch_files'
+                  ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>ส่งแยกหลายไฟล์พร้อมกัน</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -638,7 +819,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                       <button
                         type="button"
                         onClick={() =>
-                          handleShareSelectedWithLine(
+                          handleQuickColorShare(
                             colorPhotos,
                             buildVehicleGalleryLineMessage({
                               modelName: currentModel.name,
@@ -650,10 +831,16 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                         }
                         disabled={isSharing}
                         className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                        title="ส่งภาพสีนี้เข้า LINE"
+                        title={
+                          sendStyle === 'collage'
+                            ? `ส่งรวมทุกมุมสี ${color.nameEn} เป็นภาพเดียวเข้า LINE`
+                            : `ส่งภาพสี ${color.nameEn} ทั้ง ${colorPhotos.length} ภาพพร้อมกันเข้า LINE`
+                        }
                       >
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>ส่ง LINE</span>
+                        <span>
+                          ส่ง LINE ({colorPhotos.length})
+                        </span>
                       </button>
                     </div>
 
@@ -777,7 +964,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                     <button
                       type="button"
                       onClick={() =>
-                        handleShareSelectedWithLine(
+                        handleQuickColorShare(
                           intPhotos,
                           buildVehicleGalleryLineMessage({
                             modelName: currentModel.name,
@@ -791,7 +978,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                       className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                     >
                       <Share2 className="w-3.5 h-3.5" />
-                      <span>ส่งเข้า LINE</span>
+                      <span>ส่ง LINE ({intPhotos.length})</span>
                     </button>
                   </div>
                 </div>
@@ -1191,14 +1378,14 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                 <button
                   type="button"
                   disabled={isSharing || selectedPhotos.length === 0}
-                  onClick={() => handleShareSelectedWithLine()}
+                  onClick={() => handleShareCollageWithLine()}
                   className="w-full min-h-[48px] px-4 py-3 text-sm font-extrabold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-50 text-white rounded-xl inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
                 >
-                  <Share2 className="w-4 h-4 shrink-0" />
+                  <LayoutGrid className="w-4 h-4 shrink-0" />
                   <span>
                     {isSharing
-                      ? 'กำลังเตรียมรูปภาพ...'
-                      : `ส่งรูปที่เลือก (${selectedPhotos.length} รูป) + ข้อความเข้า LINE`}
+                      ? 'กำลังรวมและเตรียมส่งรูปภาพ...'
+                      : `ส่งรวมเป็นภาพเดียวเข้า LINE (${selectedPhotos.length} รูป)`}
                   </span>
                 </button>
 
@@ -1206,21 +1393,43 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                   <button
                     type="button"
                     disabled={isSharing || selectedPhotos.length === 0}
-                    onClick={handleShareImagesOnly}
+                    onClick={() => handleShareSelectedWithLine()}
                     className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5 shrink-0" />
-                    <span>ส่งเฉพาะรูป</span>
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>ส่งพร้อมกัน ({selectedPhotos.length} ไฟล์)</span>
                   </button>
 
                   <button
                     type="button"
-                    disabled={selectedPhotos.length === 0}
-                    onClick={handleDownloadSelectedPhotos}
-                    className="min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    disabled={isSharing || selectedPhotos.length === 0}
+                    onClick={handleShareImagesOnly}
+                    className="min-h-[42px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5 shrink-0" />
+                    <span>ส่งเฉพาะไฟล์รูป ({selectedPhotos.length})</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isSharing || selectedPhotos.length === 0}
+                    onClick={handlePreviewCollage}
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>ดูตัวอย่างภาพรวม</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSharing || selectedPhotos.length === 0}
+                    onClick={handleDownloadCollage}
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>ดาวน์โหลดที่เลือก</span>
+                    <span>โหลดภาพรวม (PNG)</span>
                   </button>
                 </div>
 
@@ -1228,10 +1437,10 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                   <button
                     type="button"
                     onClick={handleCopyMessage}
-                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {copiedMsg ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -1245,7 +1454,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                     className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5 text-[#06C755]" />
-                    <span>ส่งข้อความเข้า LINE</span>
+                    <span>ส่งเฉพาะข้อความ LINE</span>
                   </a>
                 </div>
               </div>
@@ -1254,44 +1463,55 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
         </div>
       </section>
 
-      {/* Compact Sticky Mobile Bar (Only when photos are selected, <= 64px tall) */}
+      {/* Compact Sticky Selection Bar (Mobile + Desktop when photos selected) */}
       {selectedPhotos.length > 0 && (
-        <div className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-amber-400/30 px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xl">
-          <button
-            type="button"
-            onClick={() =>
-              sharePanelRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              })
-            }
-            className="text-left min-w-0 cursor-pointer"
-          >
-            <div className="text-xs font-extrabold text-white font-mono-num">
-              เลือกแล้ว {selectedPhotos.length} ภาพ
-            </div>
-            <div className="text-[11px] text-amber-300 truncate">
-              แตะเพื่อแก้ข้อความ / ดาวน์โหลด
-            </div>
-          </button>
+        <div className="no-print fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-amber-400/35 px-3 sm:px-6 py-2.5 shadow-2xl">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+            <button
+              type="button"
+              onClick={() =>
+                sharePanelRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                })
+              }
+              className="text-left min-w-0 cursor-pointer"
+            >
+              <div className="text-xs sm:text-sm font-extrabold text-white font-mono-num">
+                เลือกแล้ว {selectedPhotos.length} ภาพ
+              </div>
+              <div className="text-[11px] text-amber-300 truncate">
+                แตะเพื่อแก้ข้อความหรือดูตัวอย่างก่อนส่ง
+              </div>
+            </button>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleClearSelection}
-              className="min-h-[42px] px-2.5 py-2 text-xs font-bold bg-slate-800 text-slate-200 rounded-xl cursor-pointer"
-            >
-              ล้าง
-            </button>
-            <button
-              type="button"
-              disabled={isSharing}
-              onClick={() => handleShareSelectedWithLine()}
-              className="min-h-[42px] px-3.5 py-2 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>ส่ง LINE</span>
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                className="min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl cursor-pointer"
+              >
+                ล้าง
+              </button>
+              <button
+                type="button"
+                disabled={isSharing}
+                onClick={() => handleShareSelectedWithLine()}
+                className="hidden sm:inline-flex min-h-[40px] px-3 py-1.5 text-xs font-bold btn-gold-copper rounded-xl items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>ส่ง {selectedPhotos.length} ไฟล์พร้อมกัน</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSharing}
+                onClick={() => handleShareCollageWithLine()}
+                className="min-h-[40px] px-3 sm:px-4 py-1.5 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>ส่งรวมเป็น 1 ภาพเข้า LINE</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1393,6 +1613,57 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                   </button>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Collage Preview Modal */}
+      {collagePreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
+          onClick={() => setCollagePreview(null)}
+        >
+          <div
+            className="max-w-4xl w-full max-h-[94vh] flex flex-col bg-slate-900 rounded-2xl border border-slate-700 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3 text-white">
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold truncate">
+                  ตัวอย่างภาพรวมสำหรับส่ง LINE ({collagePreview.count} มุมใน 1 ภาพ)
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isSharing}
+                  onClick={() => {
+                    setCollagePreview(null);
+                    handleShareCollageWithLine();
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>ส่งเข้า LINE ทันที</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCollagePreview(null)}
+                  className="min-w-[38px] min-h-[38px] rounded-lg bg-slate-800 hover:bg-slate-700 text-white inline-flex items-center justify-center cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto bg-slate-950 p-3 flex items-center justify-center">
+              <img
+                src={collagePreview.dataUrl}
+                alt="ตัวอย่างภาพรวมหลายมุม"
+                className="max-w-full max-h-[78vh] w-auto object-contain rounded-lg"
+              />
             </div>
           </div>
         </div>

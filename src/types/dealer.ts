@@ -255,3 +255,34 @@ export interface BrochureAsset {
   isCustom?: boolean;
 }
 
+export type ComparisonPriceBasis = 'estimate' | 'actual';
+
+export interface PaymentComparisonPlanInput {
+  id: string;
+  label: string;
+  downMode: 'percent' | 'amount';
+  downPercent: number;
+  downAmount: number;
+  tenorMonths: TenorMonths;
+  customInterestRate: number | null;
+}
+
+export interface CalculatedComparisonPlan {
+  input: PaymentComparisonPlanInput;
+  calc: CalculatedQuote;
+  monthlyDiffFromBase: number;
+  totalInterestDiffFromBase: number;
+}
+
+export interface SavedPaymentComparison {
+  id: string;
+  savedAt: string;
+  customerName: string;
+  customerPhone: string;
+  trimId: string;
+  modelDisplayName: string;
+  netCarPrice: number;
+  priceBasis: ComparisonPriceBasis;
+  note: string;
+  plans: PaymentComparisonPlanInput[];
+}
