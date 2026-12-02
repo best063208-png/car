@@ -12,15 +12,15 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['favicon.png', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'JIN MOTOR — คำนวณค่างวดและใบเสนอราคา',
-          short_name: 'JIN MOTOR',
+          name: 'ใบเสนอราคา',
+          short_name: 'ใบเสนอราคา',
           description:
             'ระบบคำนวณค่างวด เปรียบเทียบแผนผ่อน โบรชัวร์ และส่งงานไฟแนนซ์บนมือถือสำหรับฝ่ายขาย',
           theme_color: '#070d1f',
-          background_color: '#070d1f',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

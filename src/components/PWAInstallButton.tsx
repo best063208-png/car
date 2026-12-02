@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Share, Smartphone, X } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -66,9 +66,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="p-4 sm:p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 inline-flex items-center justify-center shrink-0">
-                    <Smartphone className="w-5 h-5" />
-                  </span>
+                  <img
+                    src="/pwa-192x192.png"
+                    alt="ไอคอน ใบเสนอราคา"
+                    className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white object-cover shrink-0 shadow-sm"
+                  />
                   <div>
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
                       ใช้งานเหมือนแอปบนมือถือ (iOS / Android)
