@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   Copy,
   Download,
@@ -12,8 +13,14 @@ import {
   Send,
   Share2,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react';
+import {
+  DevicePermissionModal,
+  DevicePermissionScope,
+  isPermissionPrePromptDismissed,
+} from './DevicePermissionModal';
 import {
   buildSalesBrochureMessage,
   getDefaultFollowUpInvite,
@@ -32,6 +39,11 @@ import {
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
 import { calculateQuote, formatTHB, getLineShareUrl } from '../utils/finance';
+import {
+  deleteOnlineUpload,
+  fetchOnlineUploads,
+  uploadFileOnline,
+} from '../utils/uploadService';
 import { QuotationSheet } from './QuotationSheet';
 
 const POLITE_ENDING_STORAGE_KEY = 'jin_motor_sales_polite_ending_v1';
@@ -123,13 +135,53 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   const [lightboxImage, setLightboxImage] = useState<{
     title: string;
     url: string;
+    mimeType?: string;
+  } | null>(null);
+  const [permissionPrompt, setPermissionPrompt] = useState<{
+    scope: DevicePermissionScope;
+    trigger: () => void;
   } | null>(null);
   const [isSharingLine, setIsSharingLine] = useState(false);
   const [isExportingQuote, setIsExportingQuote] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const exportSheetRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchOnlineUploads({ category: 'brochure' }).then((records) => {
+      if (!active || records.length === 0) return;
+      setLocalCustomBrochures((prev) => {
+        const existingFilenames = new Set(
+          prev.map((b) => b.onlineFilename).filter(Boolean)
+        );
+        const restored: BrochureAsset[] = records
+          .filter((r) => !existingFilenames.has(r.filename))
+          .map((r) => ({
+            id: r.id,
+            title: r.originalName.replace(/\.[^.]+$/, '') || 'โบรชัวร์ออนไลน์',
+            modelTag: calc.trim.modelName,
+            imageUrl: r.url,
+            highlights:
+              r.mimeType === 'application/pdf'
+                ? 'เอกสาร PDF โบรชัวร์ที่อัปโหลดออนไลน์'
+                : 'รูปโบรชัวร์ที่อัปโหลดออนไลน์',
+            matchedModelIds: [],
+            isCustom: true,
+            mimeType: r.mimeType,
+            onlineFilename: r.filename,
+            uploadStatus: 'uploaded',
+            uploadProgress: 100,
+          }));
+        return restored.length > 0 ? [...restored, ...prev] : prev;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [calc.trim.modelName]);
 
   useEffect(() => {
     try {
@@ -214,33 +266,97 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
     );
   };
 
+  const triggerWithPermission = (
+    scope: DevicePermissionScope,
+    action: () => void
+  ) => {
+    if (isPermissionPrePromptDismissed(scope)) {
+      action();
+      return;
+    }
+    setPermissionPrompt({ scope, trigger: action });
+  };
+
   const handleAddLocalBrochure = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (files.length === 0) return;
 
-    const added: BrochureAsset[] = files.map((file, idx) => ({
-      id: `local-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      title: file.name.replace(/\.[^.]+$/, '') || 'โบรชัวร์เพิ่มเติม',
-      modelTag: calc.trim.modelName,
-      imageUrl: URL.createObjectURL(file),
-      highlights: 'รูปโบรชัวร์ที่เลือกจากเครื่อง',
-      matchedModelIds: [],
-      isCustom: true,
-    }));
+    const added: BrochureAsset[] = files.map((file, idx) => {
+      const isPdf =
+        file.type === 'application/pdf' ||
+        file.name.toLowerCase().endsWith('.pdf');
+      return {
+        id: `local-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        title: file.name.replace(/\.[^.]+$/, '') || 'โบรชัวร์เพิ่มเติม',
+        modelTag: calc.trim.modelName,
+        imageUrl: URL.createObjectURL(file),
+        highlights: isPdf
+          ? 'เอกสาร PDF ที่อัปโหลดจากอุปกรณ์'
+          : 'รูปโบรชัวร์ที่อัปโหลดจากอุปกรณ์',
+        matchedModelIds: [],
+        isCustom: true,
+        mimeType: file.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
+        uploadStatus: 'uploading',
+        uploadProgress: 10,
+      };
+    });
 
     setLocalCustomBrochures((prev) => [...added, ...prev]);
     setSelectedBrochureIds((prev) => [...prev, ...added.map((a) => a.id)]);
-    onNotify(`เพิ่มรูปโบรชัวร์ ${files.length} รูปเรียบร้อยแล้ว`);
+    onNotify(`เพิ่มโบรชัวร์ ${files.length} รายการ และกำลังอัปโหลดออนไลน์`);
+
+    added.forEach((entry, idx) => {
+      const file = files[idx];
+      void uploadFileOnline({
+        file,
+        category: 'brochure',
+        quoteId: selectedSession.id,
+        onProgress: (pct) => {
+          setLocalCustomBrochures((prev) =>
+            prev.map((b) =>
+              b.id === entry.id ? { ...b, uploadProgress: pct } : b
+            )
+          );
+        },
+      })
+        .then((rec) => {
+          setLocalCustomBrochures((prev) =>
+            prev.map((b) => {
+              if (b.id !== entry.id) return b;
+              if (b.imageUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(b.imageUrl);
+              }
+              return {
+                ...b,
+                imageUrl: rec.url,
+                onlineFilename: rec.filename,
+                uploadStatus: 'uploaded',
+                uploadProgress: 100,
+              };
+            })
+          );
+        })
+        .catch(() => {
+          setLocalCustomBrochures((prev) =>
+            prev.map((b) =>
+              b.id === entry.id ? { ...b, uploadStatus: 'error' } : b
+            )
+          );
+        });
+    });
   };
 
   const handleRemoveCustomBrochure = (item: BrochureAsset) => {
+    if (item.onlineFilename) {
+      void deleteOnlineUpload(item.onlineFilename);
+    }
     if (item.imageUrl.startsWith('blob:')) {
       URL.revokeObjectURL(item.imageUrl);
     }
     setLocalCustomBrochures((prev) => prev.filter((b) => b.id !== item.id));
     setSelectedBrochureIds((prev) => prev.filter((id) => id !== item.id));
-    onNotify('นำรูปโบรชัวร์ออกแล้ว');
+    onNotify('นำไฟล์โบรชัวร์ออกเรียบร้อยแล้ว');
   };
 
   const handleCopyMessage = async () => {
@@ -263,17 +379,20 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
       try {
         const res = await fetch(brochure.imageUrl);
         const blob = await res.blob();
-        const ext = blob.type.includes('png')
-          ? 'png'
-          : blob.type.includes('webp')
-          ? 'webp'
-          : 'jpg';
+        const ext =
+          blob.type === 'application/pdf'
+            ? 'pdf'
+            : blob.type.includes('png')
+            ? 'png'
+            : blob.type.includes('webp')
+            ? 'webp'
+            : 'jpg';
         const safeTag = brochure.modelTag
           .replace(/\s+/g, '_')
           .replace(/[^\w\u0E00-\u0E7F-]/g, '');
         files.push(
           new File([blob], `โบรชัวร์_${safeTag || i + 1}_${i + 1}.${ext}`, {
-            type: blob.type || 'image/jpeg',
+            type: blob.type || brochure.mimeType || 'image/jpeg',
           })
         );
       } catch {
@@ -431,11 +550,14 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
     try {
       const res = await fetch(item.imageUrl);
       const blob = await res.blob();
-      const ext = blob.type.includes('png')
-        ? 'png'
-        : blob.type.includes('webp')
-        ? 'webp'
-        : 'jpg';
+      const ext =
+        blob.type === 'application/pdf'
+          ? 'pdf'
+          : blob.type.includes('png')
+          ? 'png'
+          : blob.type.includes('webp')
+          ? 'webp'
+          : 'jpg';
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -555,19 +677,45 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => uploadInputRef.current?.click()}
-                className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ImagePlus className="w-4 h-4 shrink-0" />
-                <span>เพิ่มรูปโบรชัวร์จากเครื่อง</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerWithPermission('camera', () =>
+                      cameraInputRef.current?.click()
+                    )
+                  }
+                  className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>ถ่ายภาพ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerWithPermission('files', () =>
+                      uploadInputRef.current?.click()
+                    )
+                  }
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" />
+                  <span>เพิ่มรูป / PDF โบรชัวร์</span>
+                </button>
+              </div>
               <input
                 ref={uploadInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
                 multiple
+                onChange={handleAddLocalBrochure}
+                className="hidden"
+              />
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
                 onChange={handleAddLocalBrochure}
                 className="hidden"
               />
@@ -579,6 +727,9 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                 const isAutoMatch = item.matchedModelIds.includes(
                   calc.trim.modelId
                 );
+                const isPdf =
+                  item.mimeType === 'application/pdf' ||
+                  item.imageUrl.toLowerCase().endsWith('.pdf');
 
                 return (
                   <div
@@ -589,19 +740,38 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60'
                     }`}
                   >
-                    <div className="relative bg-slate-200 dark:bg-slate-950 aspect-[3/4] overflow-hidden">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-top"
-                      />
+                    <div className="relative bg-slate-200 dark:bg-slate-950 aspect-[3/4] overflow-hidden flex items-center justify-center">
+                      {isPdf ? (
+                        <div className="flex flex-col items-center justify-center gap-2 p-6 text-center">
+                          <FileText className="w-12 h-12 text-rose-500" />
+                          <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            เอกสาร PDF โบรชัวร์
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            กดขยายดู หรือส่งเข้า LINE ได้ทันที
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      )}
+                      {item.uploadStatus === 'uploading' && (
+                        <div className="absolute top-2.5 left-2.5 right-2.5 px-2.5 py-1.5 rounded-lg bg-slate-950/85 text-amber-300 text-[11px] font-bold inline-flex items-center gap-1.5">
+                          <UploadCloud className="w-3.5 h-3.5 animate-pulse" />
+                          <span>อัปโหลด {item.uploadProgress ?? 0}%</span>
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
                           setLightboxImage({
                             title: item.title,
                             url: item.imageUrl,
+                            mimeType: item.mimeType,
                           })
                         }
                         className="absolute bottom-2.5 right-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
@@ -1085,16 +1255,34 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
               </button>
             </div>
             <div className="p-2 sm:p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-950">
-              <img
-                src={lightboxImage.url}
-                alt={lightboxImage.title}
-                referrerPolicy="no-referrer"
-                className="max-h-[78vh] w-auto object-contain rounded-lg"
-              />
+              {lightboxImage.mimeType === 'application/pdf' ||
+              lightboxImage.url.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={lightboxImage.url}
+                  title={lightboxImage.title}
+                  className="w-full h-[76vh] rounded-lg bg-white"
+                />
+              ) : (
+                <img
+                  src={lightboxImage.url}
+                  alt={lightboxImage.title}
+                  referrerPolicy="no-referrer"
+                  className="max-h-[78vh] w-auto object-contain rounded-lg"
+                />
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Mobile Camera / Files Permission Advisory Modal */}
+      <DevicePermissionModal
+        scope={permissionPrompt?.scope || null}
+        onClose={() => setPermissionPrompt(null)}
+        onProceed={() => {
+          permissionPrompt?.trigger();
+        }}
+      />
     </div>
   );
 };

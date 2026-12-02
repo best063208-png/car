@@ -21,6 +21,7 @@ export interface VehicleColorOption {
   secondaryHex?: string;
   description: string;
   coverImageUrl: string;
+  coverImageClass?: string;
 }
 
 export interface VehicleGalleryModel {
@@ -692,7 +693,8 @@ export const VEHICLE_GALLERY_MODELS: VehicleGalleryModel[] = [
         nameTh: 'สีดำอีคลิปส์',
         swatchHex: '#1F2329',
         description: 'สีดำเงาลึกเข้มขรึม หรูหราสไตล์ Coupe SUV',
-        coverImageUrl: '/assets/aistudio/LINE_ALBUM_New_S07____261202_2_41bca5d7.jpg',
+        coverImageUrl: '/assets/aistudio/LINE_ALBUM_New_S07____261202_3_30286dda.jpg',
+        coverImageClass: 'object-[center_84%]',
       },
       {
         id: 's07-ext-green',
@@ -711,6 +713,7 @@ export const VEHICLE_GALLERY_MODELS: VehicleGalleryModel[] = [
         swatchHex: '#DC6541',
         description: 'สีส้มสปอร์ตโดดเด่นสะดุดตา',
         coverImageUrl: '/assets/aistudio/LINE_ALBUM_New_S07_____261202_3_2e087cc7.jpg',
+        coverImageClass: 'object-[center_78%]',
       },
     ],
     interiorColors: [

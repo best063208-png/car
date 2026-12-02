@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sun,
   Trash2,
   Type,
@@ -32,6 +33,8 @@ import {
   VehicleTrim,
 } from '../types/dealer';
 import { calculateQuote } from '../utils/finance';
+import { resetAllDevicePermissionPrompts } from './DevicePermissionModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { QuotationSheet } from './QuotationSheet';
 
 export type SettingsTab = 'design' | 'showroom' | 'pricing' | 'rates' | 'benefits';
@@ -359,6 +362,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Mobile App & Device Permissions Quick Bar */}
+      <div className="card-premium rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
+            การใช้งานบนมือถือ (iOS Safari &amp; Android Chrome)
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            ติดตั้งเป็นไอคอนแอปบนหน้าจอหลัก หรือรีเซ็ตคำแนะนำการขออนุญาตกล้องและคลังภาพ
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="w-full sm:w-auto">
+            <PWAInstallButton />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              resetAllDevicePermissionPrompts();
+              onNotify('รีเซ็ตการแจ้งเตือนขอสิทธิ์กล้อง/คลังภาพ/ไฟล์เรียบร้อยแล้ว');
+            }}
+            className="w-full sm:w-auto min-h-[46px] px-3.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>เปิดแจ้งเตือนสิทธิ์กล้อง/ไฟล์อีกครั้ง</span>
+          </button>
         </div>
       </div>
 

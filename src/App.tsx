@@ -1,16 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
+  ClipboardList,
   Download,
+  FileText,
+  Gift,
   Image as ImageIcon,
+  Menu,
+  Palette,
   Plus,
+  Scale,
+  Send,
+  Settings as SettingsIcon,
   Smartphone,
   X,
 } from 'lucide-react';
 import { BenefitsView } from './components/BenefitsView';
 import { BrochureShareView } from './components/BrochureShareView';
 import { FinanceSubmissionView } from './components/FinanceSubmissionView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaymentComparisonPanel } from './components/PaymentComparisonPanel';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuotationPreviewView } from './components/QuotationPreviewView';
 import { QuotationSheet } from './components/QuotationSheet';
 import { SettingsTab, SettingsView } from './components/SettingsView';
@@ -48,6 +59,11 @@ import {
   calculateQuote,
   getLineShareUrl,
 } from './utils/finance';
+import {
+  deleteOnlineUpload,
+  fetchOnlineUploads,
+  uploadFileOnline,
+} from './utils/uploadService';
 
 type AppView =
   | 'calculator'
@@ -819,6 +835,112 @@ export default function App() {
     );
   };
 
+  useEffect(() => {
+    let active = true;
+    fetchOnlineUploads({ category: 'finance' }).then((records) => {
+      if (!active || records.length === 0) return;
+      setFinanceAttachmentsByQuoteId((prev) => {
+        const next = { ...prev };
+        records.forEach((rec) => {
+          const qId = rec.quoteId || 'default';
+          const list = next[qId] || [];
+          const alreadyExists = list.some(
+            (item) =>
+              item.onlineFilename === rec.filename || item.onlineUrl === rec.url
+          );
+          if (!alreadyExists) {
+            next[qId] = [
+              ...list,
+              {
+                id: rec.id,
+                name: rec.originalName,
+                size: rec.size,
+                type: rec.mimeType,
+                previewUrl: rec.url,
+                onlineUrl: rec.url,
+                onlineFilename: rec.filename,
+                uploadStatus: 'uploaded',
+                uploadProgress: 100,
+              },
+            ];
+          }
+        });
+        return next;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const uploadSingleAttachment = async (
+    sessionId: string,
+    attachmentId: string,
+    file: File
+  ) => {
+    setFinanceAttachmentsByQuoteId((prev) => ({
+      ...prev,
+      [sessionId]: (prev[sessionId] || []).map((item) =>
+        item.id === attachmentId
+          ? {
+              ...item,
+              uploadStatus: 'uploading',
+              uploadProgress: 10,
+              uploadError: undefined,
+            }
+          : item
+      ),
+    }));
+
+    try {
+      const record = await uploadFileOnline({
+        file,
+        category: 'finance',
+        quoteId: sessionId,
+        onProgress: (percent) => {
+          setFinanceAttachmentsByQuoteId((prev) => ({
+            ...prev,
+            [sessionId]: (prev[sessionId] || []).map((item) =>
+              item.id === attachmentId
+                ? { ...item, uploadProgress: percent }
+                : item
+            ),
+          }));
+        },
+      });
+      setFinanceAttachmentsByQuoteId((prev) => ({
+        ...prev,
+        [sessionId]: (prev[sessionId] || []).map((item) =>
+          item.id === attachmentId
+            ? {
+                ...item,
+                onlineUrl: record.url,
+                onlineFilename: record.filename,
+                uploadStatus: 'uploaded',
+                uploadProgress: 100,
+                uploadError: undefined,
+              }
+            : item
+        ),
+      }));
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'อัปโหลดออนไลน์ไม่สำเร็จ';
+      setFinanceAttachmentsByQuoteId((prev) => ({
+        ...prev,
+        [sessionId]: (prev[sessionId] || []).map((item) =>
+          item.id === attachmentId
+            ? {
+                ...item,
+                uploadStatus: 'error',
+                uploadError: msg,
+              }
+            : item
+        ),
+      }));
+    }
+  };
+
   const handleAddFinanceAttachments = (sessionId: string, files: File[]) => {
     const newItems: FinanceAttachment[] = files.map((file, idx) => ({
       id: `att-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
@@ -827,11 +949,31 @@ export default function App() {
       type: file.type,
       file,
       previewUrl: URL.createObjectURL(file),
+      uploadStatus: 'uploading',
+      uploadProgress: 5,
     }));
     setFinanceAttachmentsByQuoteId((prev) => ({
       ...prev,
       [sessionId]: [...(prev[sessionId] || []), ...newItems],
     }));
+
+    newItems.forEach((item) => {
+      if (item.file) {
+        void uploadSingleAttachment(sessionId, item.id, item.file);
+      }
+    });
+  };
+
+  const handleRetryFinanceAttachment = (
+    sessionId: string,
+    attachmentId: string
+  ) => {
+    const target = (financeAttachmentsByQuoteId[sessionId] || []).find(
+      (item) => item.id === attachmentId
+    );
+    if (target?.file) {
+      void uploadSingleAttachment(sessionId, attachmentId, target.file);
+    }
   };
 
   const handleReplaceFinanceAttachment = (
@@ -839,13 +981,22 @@ export default function App() {
     attachmentId: string,
     file: File
   ) => {
+    const previous = (financeAttachmentsByQuoteId[sessionId] || []).find(
+      (item) => item.id === attachmentId
+    );
+    if (previous?.onlineFilename) {
+      void deleteOnlineUpload(previous.onlineFilename);
+    }
+
     setFinanceAttachmentsByQuoteId((prev) => {
       const list = prev[sessionId] || [];
       return {
         ...prev,
         [sessionId]: list.map((item) => {
           if (item.id !== attachmentId) return item;
-          URL.revokeObjectURL(item.previewUrl);
+          if (item.previewUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
           return {
             id: item.id,
             name: file.name,
@@ -853,20 +1004,32 @@ export default function App() {
             type: file.type,
             file,
             previewUrl: URL.createObjectURL(file),
+            uploadStatus: 'uploading',
+            uploadProgress: 5,
           };
         }),
       };
     });
+
+    void uploadSingleAttachment(sessionId, attachmentId, file);
   };
 
   const handleRemoveFinanceAttachment = (
     sessionId: string,
     attachmentId: string
   ) => {
+    const target = (financeAttachmentsByQuoteId[sessionId] || []).find(
+      (item) => item.id === attachmentId
+    );
+    if (target?.onlineFilename) {
+      void deleteOnlineUpload(target.onlineFilename);
+    }
     setFinanceAttachmentsByQuoteId((prev) => {
       const list = prev[sessionId] || [];
-      const target = list.find((item) => item.id === attachmentId);
-      if (target) URL.revokeObjectURL(target.previewUrl);
+      const found = list.find((item) => item.id === attachmentId);
+      if (found && found.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(found.previewUrl);
+      }
       return {
         ...prev,
         [sessionId]: list.filter((item) => item.id !== attachmentId),
@@ -875,80 +1038,161 @@ export default function App() {
   };
 
   const handleClearFinanceAttachments = (sessionId: string) => {
+    const listToDelete = financeAttachmentsByQuoteId[sessionId] || [];
+    listToDelete.forEach((item) => {
+      if (item.onlineFilename) {
+        void deleteOnlineUpload(item.onlineFilename);
+      }
+    });
     setFinanceAttachmentsByQuoteId((prev) => {
       const list = prev[sessionId] || [];
-      list.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      list.forEach((item) => {
+        if (item.previewUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      });
       const next = { ...prev };
       delete next[sessionId];
       return next;
     });
   };
 
-  const navItems: { id: AppView; label: string }[] = [
-    { id: 'calculator', label: 'กรอก 5 ขั้นตอน' },
-    { id: 'comparison', label: 'เปรียบเทียบค่างวดหลายงวด' },
-    { id: 'benefits', label: 'สิทธิประโยชน์' },
-    { id: 'quotation', label: 'ใบเสนอราคา' },
-    { id: 'brochure', label: 'ส่งใบโบรชัวร์' },
-    { id: 'gallery', label: 'สีรถและภาพประกอบ' },
-    { id: 'finance', label: 'ส่งงานไฟแนนซ์' },
-    { id: 'settings', label: 'ตั้งค่า' },
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const workflowNavItems: {
+    id: AppView;
+    stepNum: number;
+    label: string;
+    description: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      id: 'calculator',
+      stepNum: 1,
+      label: 'กรอกข้อมูลลูกค้า 5 ขั้นตอน',
+      description: 'เริ่มต้นสร้างข้อมูลลูกค้าและรายละเอียดการซื้อ',
+      icon: ClipboardList,
+    },
+    {
+      id: 'comparison',
+      stepNum: 2,
+      label: 'เปรียบเทียบค่างวด',
+      description: 'เปรียบเทียบหลายยอดดาวน์ หลายระยะเวลาผ่อน',
+      icon: Scale,
+    },
+    {
+      id: 'benefits',
+      stepNum: 3,
+      label: 'สิทธิประโยชน์และโปรโมชั่น',
+      description: 'แสดงส่วนลด ของแถม และแคมเปญ',
+      icon: Gift,
+    },
+    {
+      id: 'quotation',
+      stepNum: 4,
+      label: 'ใบเสนอราคา',
+      description: 'สร้างและจัดทำใบเสนอราคาให้ลูกค้า',
+      icon: FileText,
+    },
+    {
+      id: 'brochure',
+      stepNum: 5,
+      label: 'ส่งใบโบรชัวร์',
+      description: 'เลือกรุ่นรถและส่งเอกสารรายละเอียดรถ',
+      icon: BookOpen,
+    },
+    {
+      id: 'gallery',
+      stepNum: 6,
+      label: 'สีรถและภาพประกอบ',
+      description: 'เลือกสีภายนอก ภายใน ภาพมุมหน้าและด้านข้าง',
+      icon: Palette,
+    },
+    {
+      id: 'finance',
+      stepNum: 7,
+      label: 'ส่งงานไฟแนนซ์',
+      description: 'จัดเตรียมเอกสารและส่งข้อมูลให้ฝ่ายไฟแนนซ์',
+      icon: Send,
+    },
   ];
+
+  const settingsNavItem = {
+    id: 'settings' as AppView,
+    label: 'ตั้งค่า',
+    description: 'จัดการข้อมูลระบบและการตั้งค่าต่าง ๆ',
+    icon: SettingsIcon,
+  };
+
+  const allNavItems = [...workflowNavItems, settingsNavItem];
+  const activeNavMeta =
+    allNavItems.find((item) => item.id === activeView) || workflowNavItems[0];
 
   const handleNavClick = (viewId: AppView) => {
     if (viewId === 'settings') {
       setSettingsInitialTab('showroom');
     }
     setActiveView(viewId);
+    setMobileMenuOpen(false);
     if (viewId === 'calculator' && activeSession.currentStep === 'preview') {
       updateActiveSession((s) => ({ ...s, currentStep: 1 }));
     }
   };
 
+  const mobileBottomTabs: {
+    id: AppView;
+    shortLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'calculator', shortLabel: 'กรอกข้อมูล', icon: ClipboardList },
+    { id: 'comparison', shortLabel: 'เทียบค่างวด', icon: Scale },
+    { id: 'quotation', shortLabel: 'ใบเสนอราคา', icon: FileText },
+    { id: 'finance', shortLabel: 'ส่งไฟแนนซ์', icon: Send },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-midnight-canvas text-slate-900 dark:text-slate-100 transition-colors duration-200">
-      {/* Top Bar Contract: 3 Zones Only */}
-      <header className="no-print sticky top-0 z-30 header-midnight border-b border-amber-400/25">
-        <div className="h-1 gold-copper-bar" />
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
-          {/* Zone 1: Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => handleNavClick('calculator')}
-            className="text-base sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap truncate max-w-[55vw] cursor-pointer"
-          >
-            {activeSession.state.anonymousMode
-              ? 'ใบเสนอราคารถยนต์'
-              : settings.showroom.showroomName || 'JIN MOTOR'}
-          </button>
+      <OfflineIndicator />
 
-          {/* Zone 2: Single-line Nav Links */}
-          <nav className="hidden md:flex items-center gap-3 lg:gap-5 overflow-x-auto text-xs lg:text-sm font-medium">
-            {navItems.map((item) => {
-              const isActive = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
-                    isActive
-                      ? 'text-amber-300 font-bold border-amber-400'
-                      : 'text-slate-300 hover:text-white border-transparent'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+      {/* Top Bar Contract: Brand + Contextual Current View + Primary Action */}
+      <header className="no-print sticky top-0 z-40 header-midnight border-b border-amber-400/25">
+        <div className="h-1 gold-copper-bar" />
+        <div className="px-3 sm:px-6 h-[50px] sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1: Brand Wordmark + Mobile Active Section Context */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleNavClick('calculator')}
+              className="text-sm sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap truncate max-w-[44vw] sm:max-w-[260px] cursor-pointer text-left"
+            >
+              {activeSession.state.anonymousMode
+                ? 'ใบเสนอราคารถยนต์'
+                : settings.showroom.showroomName || 'JIN MOTOR'}
+            </button>
+            <span className="md:hidden text-[11px] font-semibold text-amber-300 truncate max-w-[30vw]">
+              · {activeNavMeta.label}
+            </span>
+          </div>
+
+          {/* Zone 2: Current Workflow Context */}
+          <div className="hidden md:flex items-center gap-2 min-w-0 flex-1 px-2">
+            <span className="text-xs font-semibold text-slate-400 whitespace-nowrap">
+              ขั้นตอนฝ่ายขาย:
+            </span>
+            <span className="text-sm font-bold text-amber-300 truncate">
+              {activeNavMeta.label}
+            </span>
+            <span className="hidden lg:inline text-xs text-slate-300 truncate">
+              — {activeNavMeta.description}
+            </span>
+          </div>
 
           {/* Zone 3: 1 Primary Action */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={handleCreateNewQuote}
-              className="btn-gold-copper min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-gold-copper min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ใบเสนอราคาใหม่</span>
@@ -957,31 +1201,241 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Non-Sticky Navigation Strip */}
-      <div className="no-print md:hidden bg-[#0c1733] border-b border-slate-800 px-3 py-2">
-        <div className="flex items-center gap-1 overflow-x-auto bg-white/5 p-1 rounded-xl border border-white/10">
-          {navItems.map((item) => {
-            const isActive = activeView === item.id;
-            return (
+      {/* Mobile App-Style Action Drawer / Bottom Sheet (All 8 Workflow Items + Settings + PWA Install) */}
+      {mobileMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print md:hidden fixed inset-0 z-50 flex items-end"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-full max-h-[86vh] bg-[#070d1f] rounded-t-3xl border-t border-amber-400/30 flex flex-col px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl">
+            <div className="flex justify-center pb-2">
+              <span className="w-10 h-1.5 rounded-full bg-slate-600" />
+            </div>
+            <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-white/10">
+              <div className="text-xs font-extrabold text-amber-300 tracking-wide">
+                ขั้นตอนการทำงานฝ่ายขายทั้งหมด
+              </div>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => handleNavClick(item.id)}
-                className={`min-h-[42px] py-2 px-2.5 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 flex-1 flex items-center justify-center cursor-pointer ${
-                  isActive
-                    ? 'btn-gold-copper font-bold shadow-sm'
-                    : 'text-slate-300 hover:text-white'
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 text-white inline-flex items-center justify-center cursor-pointer"
+                aria-label="ปิดเมนู"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+              {workflowNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`w-full min-h-[52px] px-3 py-2.5 rounded-2xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'btn-gold-copper shadow-sm'
+                        : 'text-slate-200 bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-slate-950' : 'text-amber-300'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-extrabold leading-tight truncate">
+                        {item.stepNum}. {item.label}
+                      </div>
+                      <div
+                        className={`text-[11px] leading-snug mt-0.5 line-clamp-1 ${
+                          isActive ? 'text-slate-900/80 font-medium' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.description}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
+              <PWAInstallButton />
+              <button
+                type="button"
+                onClick={() => handleNavClick(settingsNavItem.id)}
+                className={`w-full min-h-[50px] px-3 py-2 rounded-2xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                  activeView === 'settings'
+                    ? 'btn-gold-copper shadow-sm'
+                    : 'text-slate-200 bg-white/5 hover:bg-white/10'
                 }`}
               >
-                {item.label}
+                <SettingsIcon
+                  className={`w-4 h-4 shrink-0 ${
+                    activeView === 'settings' ? 'text-slate-950' : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold leading-tight">
+                    {settingsNavItem.label}
+                  </div>
+                  <div
+                    className={`text-[11px] leading-snug mt-0.5 line-clamp-1 ${
+                      activeView === 'settings'
+                        ? 'text-slate-900/80 font-medium'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {settingsNavItem.description}
+                  </div>
+                </div>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
+      <nav
+        aria-label="แถบนำทางหลักบนมือถือ"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070d1f]/95 backdrop-blur-md border-t border-amber-400/25 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-[60px] items-center">
+          {mobileBottomTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleNavClick(tab.id)}
+                className={`h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'text-amber-300 font-bold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[10px] leading-none tracking-tight whitespace-nowrap">
+                  {tab.shortLabel}
+                </span>
               </button>
             );
           })}
-        </div>
-      </div>
 
-      {/* Main Content Viewport */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5 sm:space-y-6">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className={`h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+              mobileMenuOpen ||
+              activeView === 'benefits' ||
+              activeView === 'brochure' ||
+              activeView === 'gallery' ||
+              activeView === 'settings'
+                ? 'text-amber-300 font-bold'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Menu className="w-5 h-5 shrink-0" />
+            <span className="text-[10px] leading-none tracking-tight whitespace-nowrap">
+              เมนูทั้งหมด
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Workspace Body: Left Vertical Sales Workflow Sidebar + Main Viewport */}
+      <div className="flex-1 flex min-w-0">
+        <aside
+          aria-label="เมนูหลักขั้นตอนฝ่ายขาย"
+          className="no-print hidden md:flex md:flex-col md:w-64 lg:w-[272px] shrink-0 bg-[#070d1f] border-r border-amber-400/20 sticky top-16 h-[calc(100vh-4rem)] p-3"
+        >
+          <div className="px-2 pb-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
+            ขั้นตอนการทำงานฝ่ายขาย
+          </div>
+
+          {/* Frequent Workflow Items (1-7 at Top) */}
+          <nav className="flex-1 overflow-y-auto space-y-1 pr-0.5">
+            {workflowNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                    isActive
+                      ? 'btn-gold-copper shadow-sm'
+                      : 'text-slate-200 hover:bg-white/8'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      isActive ? 'text-slate-950' : 'text-amber-300'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs lg:text-[13px] font-extrabold leading-tight truncate">
+                      {item.stepNum}. {item.label}
+                    </div>
+                    <div
+                      className={`text-[11px] leading-snug mt-0.5 truncate ${
+                        isActive ? 'text-slate-900/80 font-medium' : 'text-slate-400'
+                      }`}
+                    >
+                      {item.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Settings Pinned at Bottom */}
+          <div className="mt-auto pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => handleNavClick(settingsNavItem.id)}
+              className={`w-full min-h-[48px] px-3 py-2 rounded-xl text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                activeView === 'settings'
+                  ? 'btn-gold-copper shadow-sm'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              }`}
+            >
+              <SettingsIcon
+                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                  activeView === 'settings' ? 'text-slate-950' : 'text-slate-400'
+                }`}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs lg:text-[13px] font-extrabold leading-tight">
+                  {settingsNavItem.label}
+                </div>
+                <div
+                  className={`text-[11px] leading-snug mt-0.5 truncate ${
+                    activeView === 'settings'
+                      ? 'text-slate-900/80 font-medium'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {settingsNavItem.description}
+                </div>
+              </div>
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-4 pb-24 md:py-8 space-y-5 sm:space-y-6">
         {activeView === 'calculator' && (
           <StepWizard
             settings={settings}
@@ -1119,6 +1573,7 @@ export default function App() {
             onUpdateQuoteState={handleUpdateSessionStateById}
             onAddAttachments={handleAddFinanceAttachments}
             onReplaceAttachment={handleReplaceFinanceAttachment}
+            onRetryUploadAttachment={handleRetryFinanceAttachment}
             onRemoveAttachment={handleRemoveFinanceAttachment}
             onClearAttachments={handleClearFinanceAttachments}
             onJumpToCalculatorStep={(sessionId, step) => {
@@ -1154,7 +1609,8 @@ export default function App() {
             onNotify={showToast}
           />
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Dedicated Fixed-800px Export Sheet */}
       <div
@@ -1288,13 +1744,13 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-50 card-midnight-hero text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl border border-amber-400/40 shadow-xl"
+          className="no-print fixed bottom-[72px] md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 card-midnight-hero text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl border border-amber-400/40 shadow-xl"
         >
           {toastMessage}
         </div>
       )}
 
-      <footer className="no-print bg-[#070d1f] text-slate-300 border-t border-amber-400/20 mt-auto">
+      <footer className="no-print hidden md:block bg-[#070d1f] text-slate-300 border-t border-amber-400/20 mt-auto">
         {activeSession.state.anonymousMode ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-2 text-xs text-slate-400">
             <span>ใบเสนอราคารถยนต์ (โหมดไม่ระบุตัวตน)</span>

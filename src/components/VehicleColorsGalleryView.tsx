@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -32,6 +33,16 @@ import {
 } from '../utils/exportQuote';
 import { calculateQuote, getLineShareUrl } from '../utils/finance';
 import { buildVehicleGalleryCollageDataUrl } from '../utils/galleryCollage';
+import {
+  deleteOnlineUpload,
+  fetchOnlineUploads,
+  uploadFileOnline,
+} from '../utils/uploadService';
+import {
+  DevicePermissionModal,
+  DevicePermissionScope,
+  isPermissionPrePromptDismissed,
+} from './DevicePermissionModal';
 
 const POLITE_ENDING_STORAGE_KEY = 'jin_motor_sales_polite_ending_v1';
 const GALLERY_SEND_STYLE_KEY = 'jin_motor_gallery_send_style_v1';
@@ -97,6 +108,11 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
   const [customPhotosByModel, setCustomPhotosByModel] = useState<
     Record<string, VehicleGalleryPhoto[]>
   >({});
+  const [permissionPrompt, setPermissionPrompt] = useState<{
+    scope: DevicePermissionScope;
+    trigger: () => void;
+  } | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const [politeEnding, setPoliteEnding] = useState<SalesPoliteEnding>(() => {
     try {
       const saved = localStorage.getItem(POLITE_ENDING_STORAGE_KEY);
@@ -268,6 +284,51 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
     onNotify('ล้างรายการรูปที่เลือกแล้ว');
   };
 
+  useEffect(() => {
+    let active = true;
+    fetchOnlineUploads({ category: 'gallery' }).then((records) => {
+      if (!active || records.length === 0) return;
+      setCustomPhotosByModel((prev) => {
+        const next = { ...prev };
+        records.forEach((rec) => {
+          const targetModel = rec.quoteId || currentModel.id;
+          const list = next[targetModel] || [];
+          if (!list.some((p) => p.imageUrl === rec.url)) {
+            next[targetModel] = [
+              ...list,
+              {
+                id: rec.id,
+                modelGroupId: targetModel,
+                scope: 'exterior',
+                colorId: 'custom',
+                colorName: 'ภาพออนไลน์จากอุปกรณ์',
+                angleLabel:
+                  rec.originalName.replace(/\.[^.]+$/, '') || 'รูปเพิ่มเติม',
+                imageUrl: rec.url,
+                isCustom: true,
+              },
+            ];
+          }
+        });
+        return next;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentModel.id]);
+
+  const triggerWithPermission = (
+    scope: DevicePermissionScope,
+    action: () => void
+  ) => {
+    if (isPermissionPrePromptDismissed(scope)) {
+      action();
+      return;
+    }
+    setPermissionPrompt({ scope, trigger: action });
+  };
+
   const handleAddCustomPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -293,10 +354,34 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
       [currentModel.id]: [...added, ...(prev[currentModel.id] || [])],
     }));
     setSelectedPhotoIds((prev) => [...prev, ...added.map((a) => a.id)]);
-    onNotify(`เพิ่มรูปภาพ ${files.length} รูปเข้ารุ่น ${currentModel.name} แล้ว`);
+    onNotify(`เพิ่มรูปภาพ ${files.length} รูปเข้ารุ่น ${currentModel.name} และกำลังอัปโหลดออนไลน์`);
+
+    added.forEach((entry, idx) => {
+      const file = files[idx];
+      void uploadFileOnline({
+        file,
+        category: 'gallery',
+        quoteId: currentModel.id,
+      }).then((rec) => {
+        setCustomPhotosByModel((prev) => ({
+          ...prev,
+          [currentModel.id]: (prev[currentModel.id] || []).map((item) => {
+            if (item.id !== entry.id) return item;
+            if (item.imageUrl.startsWith('blob:')) {
+              URL.revokeObjectURL(item.imageUrl);
+            }
+            return { ...item, imageUrl: rec.url };
+          }),
+        }));
+      }).catch(() => {});
+    });
   };
 
   const handleRemoveCustomPhoto = (photo: VehicleGalleryPhoto) => {
+    if (photo.imageUrl.startsWith('/api/uploads/')) {
+      const fname = photo.imageUrl.split('/').pop();
+      if (fname) void deleteOnlineUpload(fname);
+    }
     if (photo.imageUrl.startsWith('blob:')) {
       URL.revokeObjectURL(photo.imageUrl);
     }
@@ -613,7 +698,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
   }, [currentModel, scopeFilter]);
 
   return (
-    <div className="space-y-6 pb-20 md:pb-6">
+    <div className={`space-y-6 ${selectedPhotos.length > 0 ? 'pb-24' : 'pb-6'}`}>
       {/* Header & Model Switcher */}
       <section className="card-premium rounded-2xl overflow-hidden">
         <div className="h-1 gold-copper-bar" />
@@ -634,17 +719,41 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => uploadInputRef.current?.click()}
+                onClick={() =>
+                  triggerWithPermission('camera', () =>
+                    cameraInputRef.current?.click()
+                  )
+                }
+                className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Camera className="w-4 h-4 shrink-0" />
+                <span>ถ่ายภาพรถ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerWithPermission('gallery', () =>
+                    uploadInputRef.current?.click()
+                  )
+                }
                 className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ImagePlus className="w-4 h-4 shrink-0" />
-                <span>เพิ่มรูปภาพจากเครื่อง</span>
+                <span>เพิ่มรูปจากคลังภาพ</span>
               </button>
               <input
                 ref={uploadInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/*"
                 multiple
+                onChange={handleAddCustomPhotos}
+                className="hidden"
+              />
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
                 onChange={handleAddCustomPhotos}
                 className="hidden"
               />
@@ -757,7 +866,9 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                   <GalleryImage
                     src={color.coverImageUrl}
                     alt={`${currentModel.name} ${color.nameEn} ${color.nameTh}`}
-                    className="w-full h-full object-cover"
+                    className={`w-full h-full object-cover ${
+                      color.coverImageClass || ''
+                    }`}
                   />
                   <button
                     type="button"
@@ -1463,10 +1574,10 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
         </div>
       </section>
 
-      {/* Compact Sticky Selection Bar (Mobile + Desktop when photos selected) */}
+      {/* Compact Sticky Selection Bar (Positioned Above Mobile Bottom Tab Bar & Alongside Desktop Sidebar) */}
       {selectedPhotos.length > 0 && (
-        <div className="no-print fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-amber-400/35 px-3 sm:px-6 py-2.5 shadow-2xl">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+        <div className="no-print fixed inset-x-0 bottom-[60px] md:bottom-0 md:left-64 lg:left-[272px] z-30 bg-slate-950/95 backdrop-blur-md border-t border-amber-400/35 px-3 sm:px-6 py-2.5 shadow-2xl">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
             <button
               type="button"
               onClick={() =>
@@ -1668,6 +1779,14 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
           </div>
         </div>
       )}
+      {/* Mobile Camera / Gallery Permission Advisory Modal */}
+      <DevicePermissionModal
+        scope={permissionPrompt?.scope || null}
+        onClose={() => setPermissionPrompt(null)}
+        onProceed={() => {
+          permissionPrompt?.trigger();
+        }}
+      />
     </div>
   );
 };

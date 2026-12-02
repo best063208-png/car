@@ -178,13 +178,20 @@ export interface QuoteState {
   financeNote?: string;
 }
 
+export type FileUploadStatus = 'idle' | 'uploading' | 'uploaded' | 'error';
+
 export interface FinanceAttachment {
   id: string;
   name: string;
   size: number;
   type: string;
-  file: File;
+  file?: File;
   previewUrl: string;
+  onlineUrl?: string;
+  onlineFilename?: string;
+  uploadStatus?: FileUploadStatus;
+  uploadProgress?: number;
+  uploadError?: string;
 }
 
 export interface QuoteSession {
@@ -253,6 +260,10 @@ export interface BrochureAsset {
   highlights: string;
   matchedModelIds: string[];
   isCustom?: boolean;
+  mimeType?: string;
+  onlineFilename?: string;
+  uploadStatus?: FileUploadStatus;
+  uploadProgress?: number;
 }
 
 export type ComparisonPriceBasis = 'estimate' | 'actual';
