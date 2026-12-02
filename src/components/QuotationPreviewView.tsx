@@ -29,7 +29,12 @@ import {
   QuoteSession,
   WizardStep,
 } from '../types/dealer';
-import { ExportImageFormat } from '../utils/exportQuote';
+import {
+  exportDataUrlAsImage,
+  ExportImageFormat,
+  shareImageDataUrl,
+} from '../utils/exportQuote';
+import { buildTwoQuoteComparisonCanvasImage } from '../utils/comparisonCanvas';
 import {
   calculateQuote,
   formatTHB,
@@ -138,6 +143,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   const [showTextPreview, setShowTextPreview] = useState(false);
   const [imageFormat, setImageFormat] = useState<ExportImageFormat>('png');
   const [previewMode, setPreviewMode] = useState<'single' | 'compare'>('single');
+  const [isExportingCompare, setIsExportingCompare] = useState(false);
   const [quoteAId, setQuoteAId] = useState<string>(
     () => sortedSessions[0]?.id || session.id
   );
@@ -190,6 +196,59 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   const totalCostA = computeTotalCost(calcA);
   const totalCostB = computeTotalCost(calcB);
 
+  const handleShareCompareImage = async () => {
+    setIsExportingCompare(true);
+    try {
+      const rendered = await buildTwoQuoteComparisonCanvasImage({
+        settings,
+        calcA,
+        calcB,
+        customerA: sessionA.state.customerName,
+        customerB: sessionB.state.customerName,
+        totalCostA,
+        totalCostB,
+        anonymousMode: Boolean(sessionA.state.anonymousMode && sessionB.state.anonymousMode),
+        format: 'png',
+      });
+      await shareImageDataUrl(
+        rendered.dataUrl,
+        rendered.filename,
+        `เปรียบเทียบ ${calcA.trim.modelName} กับ ${calcB.trim.modelName}`
+      );
+    } catch {
+      // Ignore abort errors
+    } finally {
+      setIsExportingCompare(false);
+    }
+  };
+
+  const handleDownloadCompareImage = async () => {
+    setIsExportingCompare(true);
+    try {
+      const rendered = await buildTwoQuoteComparisonCanvasImage({
+        settings,
+        calcA,
+        calcB,
+        customerA: sessionA.state.customerName,
+        customerB: sessionB.state.customerName,
+        totalCostA,
+        totalCostB,
+        anonymousMode: Boolean(sessionA.state.anonymousMode && sessionB.state.anonymousMode),
+        format: imageFormat,
+      });
+      await exportDataUrlAsImage(
+        rendered.dataUrl,
+        rendered.filename,
+        imageFormat,
+        `เปรียบเทียบ ${calcA.trim.modelName} กับ ${calcB.trim.modelName}`
+      );
+    } catch {
+      // Ignore abort errors
+    } finally {
+      setIsExportingCompare(false);
+    }
+  };
+
   const renderDiffBadge = (
     valA: number,
     valB: number,
@@ -216,7 +275,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
     return (
       <div className="inline-flex flex-col items-end">
         <span
-          className={`text-xs font-bold font-mono-num ${
+          className={`text-xs font-bold tabular-nums ${
             isLower
               ? onDark
                 ? 'text-emerald-300'
@@ -771,7 +830,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                     <div className="text-[11px] text-slate-300">ค่างวด/เดือน</div>
-                    <div className="text-base sm:text-lg font-extrabold font-mono-num text-amber-300 mt-0.5">
+                    <div className="text-base sm:text-lg font-extrabold tabular-nums text-amber-300 mt-0.5">
                       {c.isCashPurchase
                         ? '0 ฿'
                         : `${formatTHB(c.monthlyInstallment)} ฿`}
@@ -779,13 +838,13 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   </div>
                   <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                     <div className="text-[11px] text-slate-300">วันรับรถสุทธิ</div>
-                    <div className="text-base sm:text-lg font-extrabold font-mono-num text-emerald-400 mt-0.5">
+                    <div className="text-base sm:text-lg font-extrabold tabular-nums text-emerald-400 mt-0.5">
                       {formatTHB(c.totalDeliveryCashDue)} ฿
                     </div>
                   </div>
                   <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                     <div className="text-[11px] text-slate-300">ต้นทุนรวมทั้งหมด</div>
-                    <div className="text-base sm:text-lg font-extrabold font-mono-num text-white mt-0.5">
+                    <div className="text-base sm:text-lg font-extrabold tabular-nums text-white mt-0.5">
                       {formatTHB(totalCost)} ฿
                     </div>
                   </div>
@@ -806,14 +865,34 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   {calcB.trim.modelName} (B)
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onPrintQuotation}
-                className="no-print self-start sm:self-auto min-h-[42px] px-3.5 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
-                พิมพ์ / PRINT ตารางเปรียบเทียบ
-              </button>
+              <div className="no-print flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  disabled={isExportingCompare}
+                  onClick={handleDownloadCompareImage}
+                  className="btn-gold-copper min-h-[42px] px-3.5 py-2 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isExportingCompare ? 'กำลังสร้างรูป...' : 'บันทึกรูปเปรียบเทียบ'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExportingCompare}
+                  onClick={handleShareCompareImage}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>แชร์รูปส่ง LINE</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onPrintQuotation}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
+                  พิมพ์ / PRINT
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -881,10 +960,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ราคาปกติ (MSRP)
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(calcA.normalPrice)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(calcB.normalPrice)} ฿
                     </td>
                     <td className="py-3 px-4 sm:px-5 text-right">
@@ -896,13 +975,13 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ส่วนลดตัวรถ
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-emerald-700 dark:text-emerald-400">
+                    <td className="py-3 px-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
                       -{formatTHB(calcA.vehicleDiscount)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-emerald-700 dark:text-emerald-400">
+                    <td className="py-3 px-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
                       -{formatTHB(calcB.vehicleDiscount)} ฿
                     </td>
-                    <td className="py-3 px-4 sm:px-5 text-right text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                    <td className="py-3 px-4 sm:px-5 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">
                       {calcB.vehicleDiscount === calcA.vehicleDiscount
                         ? 'เท่ากัน'
                         : `${
@@ -919,10 +998,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 font-bold text-slate-900 dark:text-white">
                       ราคารถสุทธิ
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-950 dark:text-white">
+                    <td className="py-3 px-4 text-right tabular-nums font-bold text-slate-950 dark:text-white">
                       {formatTHB(calcA.netCarPrice)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-950 dark:text-white">
+                    <td className="py-3 px-4 text-right tabular-nums font-bold text-slate-950 dark:text-white">
                       {formatTHB(calcB.netCarPrice)} ฿
                     </td>
                     <td className="py-3 px-4 sm:px-5 text-right">
@@ -934,14 +1013,14 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       เงินดาวน์ (หลังหักซับดาวน์)
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {calcA.isCashPurchase
                         ? '— (ซื้อสด)'
                         : `${formatTHB(calcA.netDownPayment)} ฿ (${calcA.downPercentActual.toFixed(
                             1
                           )}%)`}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {calcB.isCashPurchase
                         ? '— (ซื้อสด)'
                         : `${formatTHB(calcB.netDownPayment)} ฿ (${calcB.downPercentActual.toFixed(
@@ -961,10 +1040,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ยอดจัดไฟแนนซ์
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(calcA.financeAmount)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(calcB.financeAmount)} ฿
                     </td>
                     <td className="py-3 px-4 sm:px-5 text-right">
@@ -976,17 +1055,17 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       อัตราดอกเบี้ยต่อปี
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {calcA.isCashPurchase
                         ? '0.00% (ซื้อสด)'
                         : `${calcA.effectiveInterestRate.toFixed(2)}%`}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {calcB.isCashPurchase
                         ? '0.00% (ซื้อสด)'
                         : `${calcB.effectiveInterestRate.toFixed(2)}%`}
                     </td>
-                    <td className="py-3 px-4 sm:px-5 text-right text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                    <td className="py-3 px-4 sm:px-5 text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">
                       {Math.abs(
                         calcB.effectiveInterestRate - calcA.effectiveInterestRate
                       ) < 0.005
@@ -1008,12 +1087,12 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3.5 px-4 sm:px-5 font-extrabold text-slate-950 dark:text-amber-300">
                       ค่างวดรายเดือน
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-sm sm:text-base font-extrabold text-slate-950 dark:text-amber-300">
+                    <td className="py-3.5 px-4 text-right tabular-nums text-sm sm:text-base font-extrabold text-slate-950 dark:text-amber-300">
                       {calcA.isCashPurchase
                         ? '0 ฿/เดือน (ซื้อสด)'
                         : `${formatTHB(calcA.monthlyInstallment)} ฿/ด.`}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-sm sm:text-base font-extrabold text-slate-950 dark:text-sky-300">
+                    <td className="py-3.5 px-4 text-right tabular-nums text-sm sm:text-base font-extrabold text-slate-950 dark:text-sky-300">
                       {calcB.isCashPurchase
                         ? '0 ฿/เดือน (ซื้อสด)'
                         : `${formatTHB(calcB.monthlyInstallment)} ฿/ด.`}
@@ -1031,10 +1110,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ดอกเบี้ยรวมตลอดสัญญา
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHBDecimal(calcA.totalInterest)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHBDecimal(calcB.totalInterest)} ฿
                     </td>
                     <td className="py-3 px-4 sm:px-5 text-right">
@@ -1051,10 +1130,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ยอดชำระรวมไฟแนนซ์ (เงินต้น + ดอกเบี้ย)
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                       {formatTHBDecimal(calcA.totalPayable)} ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                       {formatTHBDecimal(calcB.totalPayable)} ฿
                     </td>
                     <td className="py-3 px-4 sm:px-5 text-right">
@@ -1071,7 +1150,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
                       ค่าใช้จ่ายอื่นวันรับรถ (จดทะเบียน + ป้ายแดง + ตกแต่ง)
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(
                         calcA.registrationFee +
                           calcA.redPlateDeposit +
@@ -1079,7 +1158,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                       )}{' '}
                       ฿
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num text-slate-800 dark:text-slate-200">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(
                         calcB.registrationFee +
                           calcB.redPlateDeposit +
@@ -1105,10 +1184,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <td className="py-3.5 px-4 sm:px-5 font-extrabold text-emerald-900 dark:text-emerald-300">
                       ยอดชำระวันรับรถสุทธิ
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300">
+                    <td className="py-3.5 px-4 text-right tabular-nums text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300">
                       {formatTHB(calcA.totalDeliveryCashDue)} ฿
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300">
+                    <td className="py-3.5 px-4 text-right tabular-nums text-sm sm:text-base font-extrabold text-emerald-800 dark:text-emerald-300">
                       {formatTHB(calcB.totalDeliveryCashDue)} ฿
                     </td>
                     <td className="py-3.5 px-4 sm:px-5 text-right">
@@ -1130,10 +1209,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                         รวมเงินดาวน์/ราคาสด + ค่าใช้จ่ายวันรับรถ + ยอดผ่อนทั้งหมด
                       </div>
                     </td>
-                    <td className="py-4 px-4 text-right font-mono-num text-base font-extrabold text-amber-300">
+                    <td className="py-4 px-4 text-right tabular-nums text-base font-extrabold text-amber-300">
                       {formatTHBDecimal(totalCostA)} ฿
                     </td>
-                    <td className="py-4 px-4 text-right font-mono-num text-base font-extrabold text-sky-300">
+                    <td className="py-4 px-4 text-right tabular-nums text-base font-extrabold text-sky-300">
                       {formatTHBDecimal(totalCostB)} ฿
                     </td>
                     <td className="py-4 px-4 sm:px-5 text-right">

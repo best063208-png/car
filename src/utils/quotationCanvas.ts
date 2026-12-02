@@ -499,7 +499,7 @@ export async function buildQuotationCanvasImage(
     let h = 0;
     for (const row of rows) {
       if (row.dividerAbove) h += 16;
-      mCtx.font = `${row.bold ? '700' : '600'} ${fsRowVal}px ${fontStack}`;
+      mCtx.font = `${row.bold ? '800' : '600'} ${fsRowVal}px ${fontStack}`;
       const valW = mCtx.measureText(row.value).width;
       const maxLabelW = Math.max(240, cardInnerW - valW - 28);
       mCtx.font = `${row.bold ? '700' : '500'} ${fsBody}px ${fontStack}`;
@@ -522,30 +522,72 @@ export async function buildQuotationCanvasImage(
 
   // Measure Header height
   let headerH = 148;
-  if (!isAnonymous) {
-    if (design.logoPosition === 'center') {
-      let endOffset = 28 + 96 + 44 + Math.round(fsLabel * 1.4);
-      if (showroom.branchName) endOffset += Math.round(fsLabel * 1.35);
-      if (showroom.address) {
-        mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-        endOffset +=
-          wrapText(mCtx, showroom.address, contentW - 40).length *
-          Math.round(fsLabel * 1.3);
-      }
-      headerH = endOffset + 68;
-    } else {
-      const isRight = design.logoPosition === 'right';
-      const maxTextW = contentW - 96 - (isRight ? 40 : 250);
-      let endOffset = 56 + Math.round(fsLabel * 1.42);
-      if (showroom.branchName) endOffset += Math.round(fsLabel * 1.35);
-      if (showroom.address) {
-        mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-        endOffset +=
-          wrapText(mCtx, showroom.address, Math.max(360, maxTextW)).length *
-          Math.round(fsLabel * 1.3);
-      }
-      headerH = Math.max(156, endOffset + 26);
+  let anonTitleLines: string[] = ['ใบเสนอราคารถยนต์'];
+  let anonSubLines: string[] = ['รายละเอียดราคา เงื่อนไขการชำระเงิน และสิทธิประโยชน์'];
+  let showroomLines: string[] = [];
+  let branchLines: string[] = [];
+  let addressLines: string[] = [];
+
+  if (isAnonymous) {
+    mCtx.font = `800 ${fsShowroom + 4}px ${fontStack}`;
+    anonTitleLines = wrapText(mCtx, 'ใบเสนอราคารถยนต์', contentW);
+    mCtx.font = `500 ${fsLabel}px ${fontStack}`;
+    anonSubLines = wrapText(
+      mCtx,
+      'รายละเอียดราคา เงื่อนไขการชำระเงิน และสิทธิประโยชน์',
+      contentW
+    );
+    headerH =
+      36 +
+      anonTitleLines.length * Math.round((fsShowroom + 4) * 1.28) +
+      10 +
+      anonSubLines.length * Math.round(fsLabel * 1.38) +
+      32;
+  } else if (design.logoPosition === 'center') {
+    mCtx.font = `800 ${fsShowroom}px ${fontStack}`;
+    showroomLines = wrapText(mCtx, showroom.showroomName || '', contentW - 40);
+    if (showroom.branchName) {
+      mCtx.font = `600 ${fsLabel}px ${fontStack}`;
+      branchLines = wrapText(mCtx, showroom.branchName, contentW - 40);
     }
+    if (showroom.address) {
+      mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
+      addressLines = wrapText(mCtx, showroom.address, contentW - 40);
+    }
+    let endOffset =
+      28 +
+      96 +
+      44 +
+      Math.max(1, showroomLines.length) * Math.round(fsShowroom * 1.24);
+    if (branchLines.length > 0) {
+      endOffset += branchLines.length * Math.round(fsLabel * 1.35);
+    }
+    if (addressLines.length > 0) {
+      endOffset += addressLines.length * Math.round(fsLabel * 1.3);
+    }
+    headerH = endOffset + 68;
+  } else {
+    const isRight = design.logoPosition === 'right';
+    const maxTextW = Math.max(360, contentW - 96 - (isRight ? 40 : 280));
+    mCtx.font = `800 ${fsShowroom}px ${fontStack}`;
+    showroomLines = wrapText(mCtx, showroom.showroomName || '', maxTextW);
+    if (showroom.branchName) {
+      mCtx.font = `600 ${fsLabel}px ${fontStack}`;
+      branchLines = wrapText(mCtx, showroom.branchName, maxTextW);
+    }
+    if (showroom.address) {
+      mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
+      addressLines = wrapText(mCtx, showroom.address, maxTextW);
+    }
+    let endOffset =
+      52 + Math.max(1, showroomLines.length) * Math.round(fsShowroom * 1.24);
+    if (branchLines.length > 0) {
+      endOffset += branchLines.length * Math.round(fsLabel * 1.35);
+    }
+    if (addressLines.length > 0) {
+      endOffset += addressLines.length * Math.round(fsLabel * 1.3);
+    }
+    headerH = Math.max(156, endOffset + 28);
   }
 
   // Measure Vehicle & Customer Strip height
@@ -753,16 +795,25 @@ export async function buildQuotationCanvasImage(
   };
 
   if (isAnonymous) {
+    const isCenter = design.logoPosition === 'center';
+    const isRight = design.logoPosition === 'right';
+    const drawX = isCenter ? W / 2 : isRight ? W - outerPad : outerPad;
+    ctx.textAlign = isCenter ? 'center' : isRight ? 'right' : 'left';
+    let ay = curY + 36 + Math.round((fsShowroom + 4) * 0.92);
     ctx.fillStyle = design.headerTextColor;
     ctx.font = `800 ${fsShowroom + 4}px ${fontStack}`;
-    ctx.fillText('ใบเสนอราคารถยนต์', outerPad, curY + 68);
+    for (const line of anonTitleLines) {
+      ctx.fillText(line, drawX, ay);
+      ay += Math.round((fsShowroom + 4) * 1.28);
+    }
+    ay += 4;
     ctx.fillStyle = mutedHeaderColor;
     ctx.font = `500 ${fsLabel}px ${fontStack}`;
-    ctx.fillText(
-      'รายละเอียดราคา เงื่อนไขการชำระเงิน และสิทธิประโยชน์',
-      outerPad,
-      curY + 108
-    );
+    for (const line of anonSubLines) {
+      ctx.fillText(line, drawX, ay);
+      ay += Math.round(fsLabel * 1.38);
+    }
+    ctx.textAlign = 'left';
   } else if (design.logoPosition === 'center') {
     const logoSize = 96;
     drawLogo((W - logoSize) / 2, curY + 28, logoSize);
@@ -770,18 +821,22 @@ export async function buildQuotationCanvasImage(
     ctx.textAlign = 'center';
     ctx.fillStyle = design.headerTextColor;
     ctx.font = `800 ${fsShowroom}px ${fontStack}`;
-    ctx.fillText(showroom.showroomName, W / 2, ty);
-    ty += Math.round(fsLabel * 1.4);
-    if (showroom.branchName) {
+    for (const l of showroomLines) {
+      ctx.fillText(l, W / 2, ty);
+      ty += Math.round(fsShowroom * 1.24);
+    }
+    if (branchLines.length > 0) {
       ctx.fillStyle = mutedHeaderColor;
       ctx.font = `600 ${fsLabel}px ${fontStack}`;
-      ctx.fillText(showroom.branchName, W / 2, ty);
-      ty += Math.round(fsLabel * 1.35);
+      for (const l of branchLines) {
+        ctx.fillText(l, W / 2, ty);
+        ty += Math.round(fsLabel * 1.35);
+      }
     }
-    if (showroom.address) {
+    if (addressLines.length > 0) {
       ctx.fillStyle = mutedHeaderColor;
       ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-      for (const l of wrapText(ctx, showroom.address, contentW - 40)) {
+      for (const l of addressLines) {
         ctx.fillText(l, W / 2, ty);
         ty += Math.round(fsLabel * 1.3);
       }
@@ -793,25 +848,28 @@ export async function buildQuotationCanvasImage(
     const isRight = design.logoPosition === 'right';
     const logoX = isRight ? W - outerPad - logoSize : outerPad;
     const textX = isRight ? outerPad : outerPad + logoSize + 24;
-    const maxTextW = contentW - logoSize - (isRight ? 40 : 250);
 
     drawLogo(logoX, curY + Math.round((headerH - logoSize) / 2), logoSize);
 
-    let ty = curY + 56;
+    let ty = curY + 52;
     ctx.fillStyle = design.headerTextColor;
     ctx.font = `800 ${fsShowroom}px ${fontStack}`;
-    ctx.fillText(showroom.showroomName, textX, ty);
-    ty += Math.round(fsLabel * 1.42);
-    if (showroom.branchName) {
+    for (const l of showroomLines) {
+      ctx.fillText(l, textX, ty);
+      ty += Math.round(fsShowroom * 1.24);
+    }
+    if (branchLines.length > 0) {
       ctx.fillStyle = mutedHeaderColor;
       ctx.font = `600 ${fsLabel}px ${fontStack}`;
-      ctx.fillText(showroom.branchName, textX, ty);
-      ty += Math.round(fsLabel * 1.35);
+      for (const l of branchLines) {
+        ctx.fillText(l, textX, ty);
+        ty += Math.round(fsLabel * 1.35);
+      }
     }
-    if (showroom.address) {
+    if (addressLines.length > 0) {
       ctx.fillStyle = mutedHeaderColor;
       ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-      for (const l of wrapText(ctx, showroom.address, Math.max(360, maxTextW))) {
+      for (const l of addressLines) {
         ctx.fillText(l, textX, ty);
         ty += Math.round(fsLabel * 1.3);
       }
@@ -911,6 +969,32 @@ export async function buildQuotationCanvasImage(
     heroY + 48
   );
 
+  const drawFittedKpiNumber = (
+    xStart: number,
+    baselineY: number,
+    numText: string,
+    unitText: string,
+    numColor: string,
+    maxTotalW: number
+  ) => {
+    let numFs = fsHeroNum;
+    const unitFs = fsLabel + 2;
+    ctx.font = `600 ${unitFs}px ${fontStack}`;
+    const unitW = ctx.measureText(unitText).width;
+    while (numFs > 28) {
+      ctx.font = `800 ${numFs}px ${fontStack}`;
+      if (ctx.measureText(numText).width + 4 + unitW <= maxTotalW) break;
+      numFs -= 2;
+    }
+    ctx.fillStyle = numColor;
+    ctx.font = `800 ${numFs}px ${fontStack}`;
+    ctx.fillText(numText, xStart, baselineY);
+    const numW = ctx.measureText(numText).width;
+    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
+    ctx.font = `600 ${unitFs}px ${fontStack}`;
+    ctx.fillText(unitText, xStart + numW + 4, baselineY);
+  };
+
   if (calc.isCashPurchase) {
     ctx.fillStyle = heroAccentColor;
     ctx.font = `800 ${fsHeroNum}px ${fontStack}`;
@@ -923,14 +1007,14 @@ export async function buildQuotationCanvasImage(
       heroY + 148
     );
   } else {
-    ctx.fillStyle = heroAccentColor;
-    ctx.font = `800 ${fsHeroNum}px ${fontStack}`;
-    const monthlyNum = formatTHB(calc.monthlyInstallment);
-    ctx.fillText(monthlyNum, outerPad + 28, heroY + 116);
-    const numW = ctx.measureText(monthlyNum).width;
-    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
-    ctx.font = `600 ${fsLabel + 2}px ${fontStack}`;
-    ctx.fillText(' บาท/เดือน', outerPad + 28 + numW + 4, heroY + 116);
+    drawFittedKpiNumber(
+      outerPad + 28,
+      heroY + 116,
+      formatTHB(calc.monthlyInstallment),
+      ' บาท/เดือน',
+      heroAccentColor,
+      kpiW - 56
+    );
   }
 
   // Right KPI Box
@@ -946,14 +1030,14 @@ export async function buildQuotationCanvasImage(
   ctx.font = `600 ${fsLabel}px ${fontStack}`;
   ctx.fillText('ยอดชำระวันรับรถสุทธิ', rightKpiX + 28, heroY + 48);
 
-  ctx.fillStyle = heroPositiveColor;
-  ctx.font = `800 ${fsHeroNum}px ${fontStack}`;
-  const dueNum = formatTHB(calc.totalDeliveryCashDue);
-  ctx.fillText(dueNum, rightKpiX + 28, heroY + 116);
-  const dueW = ctx.measureText(dueNum).width;
-  ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
-  ctx.font = `600 ${fsLabel + 2}px ${fontStack}`;
-  ctx.fillText(' บาท', rightKpiX + 28 + dueW + 4, heroY + 116);
+  drawFittedKpiNumber(
+    rightKpiX + 28,
+    heroY + 116,
+    formatTHB(calc.totalDeliveryCashDue),
+    ' บาท',
+    heroPositiveColor,
+    kpiW - 56
+  );
 
   // Full-width Tenor & Interest Sub-pill
   const subBarY = heroY + kpiH + 16;
@@ -1117,13 +1201,22 @@ export async function buildQuotationCanvasImage(
 
   ctx.fillStyle = design.sectionTitleColor;
   ctx.font = `800 ${fsSectionTitle}px ${fontStack}`;
+  const netLabelW = ctx.measureText('ยอดชำระวันรับรถสุทธิ').width;
   ctx.fillText('ยอดชำระวันรับรถสุทธิ', outerPad + cardPadX + 24, totalBoxY + 51);
 
+  const netDueText = `${formatTHB(calc.totalDeliveryCashDue)} บาท`;
+  let netDueFs = fsSectionTitle + 8;
+  const maxNetDueW = cardInnerW - 48 - netLabelW - 24;
+  while (netDueFs > 22) {
+    ctx.font = `800 ${netDueFs}px ${fontStack}`;
+    if (ctx.measureText(netDueText).width <= maxNetDueW) break;
+    netDueFs -= 2;
+  }
   ctx.fillStyle = design.sectionTitleColor;
-  ctx.font = `800 ${fsSectionTitle + 8}px ${fontStack}`;
+  ctx.font = `800 ${netDueFs}px ${fontStack}`;
   ctx.textAlign = 'right';
   ctx.fillText(
-    `${formatTHB(calc.totalDeliveryCashDue)} บาท`,
+    netDueText,
     outerPad + cardPadX + cardInnerW - 24,
     totalBoxY + 53
   );

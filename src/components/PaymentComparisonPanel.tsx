@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookmarkCheck,
   Calculator,
@@ -28,11 +28,11 @@ import {
   TenorMonths,
 } from '../types/dealer';
 import {
-  exportQuotationAsImage,
-  renderNodeToImageDataUrl,
+  exportDataUrlAsImage,
   shareFinanceFilesOnly,
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
+import { buildPaymentComparisonCanvasImage } from '../utils/comparisonCanvas';
 import {
   calculateQuote,
   formatTHB,
@@ -108,8 +108,8 @@ const ComparisonExportCard: React.FC<{
   return (
     <div
       ref={sheetRef}
-      className="w-[800px] bg-white text-slate-900 border border-slate-200 rounded-2xl overflow-hidden shadow-sm"
-      style={{ fontFamily: "'Noto Sans Thai', 'Prompt', sans-serif" }}
+      className="w-full max-w-[820px] bg-white text-slate-900 border border-slate-200 rounded-2xl overflow-hidden shadow-sm"
+      style={{ fontFamily: "'Noto Sans Thai', 'Prompt', sans-serif", lineHeight: 1.5 }}
     >
       {/* Top Gold-Copper Accent */}
       <div
@@ -146,7 +146,7 @@ const ComparisonExportCard: React.FC<{
 
         <div className="text-right shrink-0">
           <div className="text-[11px] text-slate-300">ราคารถสุทธิ</div>
-          <div className="text-2xl font-extrabold font-mono-num text-amber-300">
+          <div className="text-2xl font-extrabold tabular-nums text-amber-300">
             {formatTHB(firstCalc.netCarPrice)} บาท
           </div>
           {!isAnonymous && (
@@ -192,7 +192,7 @@ const ComparisonExportCard: React.FC<{
                   return (
                     <td
                       key={p.input.id}
-                      className="py-3 px-3 text-center font-bold font-mono-num border-l border-slate-200"
+                      className="py-3 px-3 text-center font-bold tabular-nums border-l border-slate-200"
                     >
                       <div>{formatTHB(p.calc.downPaymentGross)} ฿</div>
                       <div className="text-[11px] font-semibold text-slate-500">
@@ -210,7 +210,7 @@ const ComparisonExportCard: React.FC<{
                 {plans.map((p) => (
                   <td
                     key={p.input.id}
-                    className="py-3 px-3 text-center font-semibold font-mono-num border-l border-slate-200"
+                    className="py-3 px-3 text-center font-semibold tabular-nums border-l border-slate-200"
                   >
                     {formatTHB(p.calc.financeAmount)} ฿
                   </td>
@@ -224,7 +224,7 @@ const ComparisonExportCard: React.FC<{
                 {plans.map((p) => (
                   <td
                     key={p.input.id}
-                    className="py-3 px-3 text-center font-bold font-mono-num border-l border-slate-200"
+                    className="py-3 px-3 text-center font-bold tabular-nums border-l border-slate-200"
                   >
                     {p.calc.tenorMonths} งวด ({p.calc.tenorYears} ปี)
                   </td>
@@ -238,7 +238,7 @@ const ComparisonExportCard: React.FC<{
                 {plans.map((p) => (
                   <td
                     key={p.input.id}
-                    className="py-3 px-3 text-center font-bold font-mono-num border-l border-slate-200 text-sky-800"
+                    className="py-3 px-3 text-center font-bold tabular-nums border-l border-slate-200 text-sky-800"
                   >
                     {p.calc.effectiveInterestRate.toFixed(2)}%
                   </td>
@@ -256,7 +256,7 @@ const ComparisonExportCard: React.FC<{
                   return (
                     <td
                       key={p.input.id}
-                      className="py-4 px-3 text-center font-mono-num border-l border-amber-200"
+                      className="py-4 px-3 text-center tabular-nums border-l border-amber-200"
                     >
                       <div className="text-xl font-extrabold text-slate-950">
                         {formatTHB(p.calc.monthlyInstallment)} ฿
@@ -278,7 +278,7 @@ const ComparisonExportCard: React.FC<{
                 {plans.map((p, idx) => (
                   <td
                     key={p.input.id}
-                    className={`py-3 px-3 text-center font-bold font-mono-num border-l border-slate-200 ${
+                    className={`py-3 px-3 text-center font-bold tabular-nums border-l border-slate-200 ${
                       idx === 0
                         ? 'text-slate-500'
                         : p.monthlyDiffFromBase < 0
@@ -302,7 +302,7 @@ const ComparisonExportCard: React.FC<{
                 {plans.map((p) => (
                   <td
                     key={p.input.id}
-                    className="py-3 px-3 text-center font-semibold font-mono-num border-l border-slate-200 text-slate-700"
+                    className="py-3 px-3 text-center font-semibold tabular-nums border-l border-slate-200 text-slate-700"
                   >
                     {formatTHBDecimal(p.calc.totalInterest)} ฿
                   </td>
@@ -400,8 +400,6 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
       return 'neutral';
     }
   );
-
-  const exportCardRef = useRef<HTMLDivElement | null>(null);
 
   // Sync trim & customer fields if Step 1 or Step 5 updates
   useEffect(() => {
@@ -710,28 +708,39 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
   };
 
   const buildImageFile = async (): Promise<File | null> => {
-    if (!exportCardRef.current) return null;
-    const dataUrl = await renderNodeToImageDataUrl(exportCardRef.current, 'png');
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    const safeModel = `${comparisonBaseCalc.trim.modelName}_${comparisonBaseCalc.trim.trimName}`
-      .replace(/\s+/g, '_')
-      .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-    return new File([blob], `เปรียบเทียบค่างวด_${safeModel}.png`, {
-      type: 'image/png',
-    });
+    try {
+      const rendered = await buildPaymentComparisonCanvasImage({
+        settings,
+        state,
+        plans: calculatedPlans,
+        priceBasis,
+        customerName: customerNameInput,
+        note: comparisonNote,
+        format: 'png',
+      });
+      return new File([rendered.blob], rendered.filename, {
+        type: rendered.mimeType,
+      });
+    } catch {
+      return null;
+    }
   };
 
   const handleDownloadComparisonImage = async () => {
-    if (!exportCardRef.current) return;
     setIsExportingImage(true);
     try {
-      const safeModel = `${comparisonBaseCalc.trim.modelName}_${comparisonBaseCalc.trim.trimName}`
-        .replace(/\s+/g, '_')
-        .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-      await exportQuotationAsImage(
-        exportCardRef.current,
-        `เปรียบเทียบค่างวด_${safeModel}`,
+      const rendered = await buildPaymentComparisonCanvasImage({
+        settings,
+        state,
+        plans: calculatedPlans,
+        priceBasis,
+        customerName: customerNameInput,
+        note: comparisonNote,
+        format: 'png',
+      });
+      await exportDataUrlAsImage(
+        rendered.dataUrl,
+        rendered.filename,
         'png',
         `เปรียบเทียบค่างวด ${comparisonBaseCalc.trim.modelName}`
       );
@@ -1734,22 +1743,6 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
             />
           </div>
         )}
-      </div>
-
-      {/* Off-screen Fixed 800px Comparison Card for Crisp PNG Export */}
-      <div
-        aria-hidden="true"
-        className="no-print fixed left-0 top-0 w-0 h-0 overflow-hidden pointer-events-none -z-50"
-      >
-        <ComparisonExportCard
-          sheetRef={exportCardRef}
-          settings={settings}
-          state={state}
-          plans={calculatedPlans}
-          priceBasis={priceBasis}
-          customerName={customerNameInput}
-          note={comparisonNote}
-        />
       </div>
     </div>
   );

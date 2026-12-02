@@ -164,6 +164,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
       style={{
         fontFamily: `'${design.fontFamily}', 'Noto Sans Thai', sans-serif`,
         fontSize: `${baseFs}px`,
+        lineHeight: 1.55,
         backgroundColor: design.backgroundColor,
         color: design.textColor,
       }}
@@ -284,7 +285,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 {logoElement}
               </div>
             ) : (
-              <div>
+              <div className={forExport ? 'text-right' : 'sm:text-right'}>
                 <p
                   className="opacity-75"
                   style={{ fontSize: `${fsXs}px` }}
