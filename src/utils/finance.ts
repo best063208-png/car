@@ -448,6 +448,84 @@ export function buildLineShareText(
   return filtered.join('\n').trim();
 }
 
+export function buildBenefitsSummaryLineText(
+  settings: DealerSettings,
+  state: QuoteState,
+  calc: CalculatedQuote
+): string {
+  const { showroom } = settings;
+  const selectedFreebies = settings.freebiePresets
+    .filter((f) => state.selectedFreebieIds.includes(f.id))
+    .map((f) => f.label);
+
+  const lines: string[] = [
+    `🚗 ข้อเสนอราคาและของแถมเบื้องต้น ${calc.trim.modelName} ${calc.trim.trimName}`,
+    state.vehicleColor?.trim() ? `🎨 สีรถ: ${state.vehicleColor.trim()}` : '',
+    state.customerName.trim() ? `เรียน คุณ${state.customerName.trim()}` : '',
+    ``,
+    `1. สรุปราคาตัวรถและส่วนลด`,
+    calc.netCarPrice !== calc.normalPrice
+      ? `• ราคาปกติ: ${formatTHB(calc.normalPrice)} บาท`
+      : `• ราคารถ: ${formatTHB(calc.normalPrice)} บาท`,
+    calc.baseSpecialPrice !== calc.normalPrice
+      ? `• ราคาพิเศษแคมเปญ: ${formatTHB(calc.baseSpecialPrice)} บาท`
+      : '',
+    calc.vehicleDiscount > 0
+      ? `• ส่วนลดราคาตัวรถ: -${formatTHB(calc.vehicleDiscount)} บาท`
+      : '',
+    `✅ ราคารถสุทธิ: ${formatTHB(calc.netCarPrice)} บาท`,
+  ];
+
+  if (calc.enabledBenefitTexts.length > 0) {
+    lines.push(``);
+    lines.push(`2. สิทธิประโยชน์ที่ได้รับ (${calc.trim.packageTitle})`);
+    calc.enabledBenefitTexts.forEach((b) => lines.push(`• ${b}`));
+  }
+
+  if (
+    selectedFreebies.length > 0 ||
+    state.customFreebieNote.trim() ||
+    state.promotionNote.trim()
+  ) {
+    lines.push(``);
+    lines.push(`🎁 ของแถมและโปรโมชั่นเพิ่มเติมจากโชว์รูม`);
+    selectedFreebies.forEach((f) => lines.push(`+ ${f}`));
+    if (state.customFreebieNote.trim()) {
+      lines.push(`+ ${state.customFreebieNote.trim()}`);
+    }
+    if (state.promotionNote.trim()) {
+      lines.push(`★ โปรโมชั่น: ${state.promotionNote.trim()}`);
+    }
+  }
+
+  if (state.quoteNote.trim()) {
+    lines.push(``);
+    lines.push(`📝 หมายเหตุ: ${state.quoteNote.trim()}`);
+  }
+
+  if (!state.anonymousMode) {
+    lines.push(``);
+    lines.push(
+      `สอบถามเพิ่มเติม ติดต่อ ${showroom.salesName} (${showroom.showroomName})`
+    );
+    lines.push(
+      `โทร: ${showroom.salesPhone || showroom.phone} | LINE: ${showroom.lineId}`
+    );
+  }
+
+  const filtered: string[] = [];
+  for (const line of lines) {
+    if (line === '') {
+      if (filtered.length > 0 && filtered[filtered.length - 1] !== '') {
+        filtered.push('');
+      }
+    } else {
+      filtered.push(line);
+    }
+  }
+  return filtered.join('\n').trim();
+}
+
 export function getLineShareUrl(text: string): string {
   return `https://line.me/R/msg/text/?${encodeURIComponent(text)}`;
 }

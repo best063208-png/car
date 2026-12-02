@@ -14,6 +14,7 @@ import {
   EyeOff,
   FilePlus2,
   FileText,
+  Gift,
   HelpCircle,
   Image as ImageIcon,
   MessageSquare,
@@ -41,6 +42,10 @@ import {
   formatTHBDecimal,
 } from '../utils/finance';
 import { QuotationSheet } from './QuotationSheet';
+import { BenefitsSummarySheet } from './BenefitsSummarySheet';
+
+export type QuotationPreviewMode = 'single' | 'summary' | 'compare';
+export type QuotationExportVariant = 'full' | 'summary';
 
 interface QuotationPreviewViewProps {
   settings: DealerSettings;
@@ -49,7 +54,11 @@ interface QuotationPreviewViewProps {
   calc: CalculatedQuote;
   lineShareText: string;
   lineShareUrl: string;
+  summaryLineShareText: string;
+  summaryLineShareUrl: string;
   isExporting: boolean;
+  previewMode?: QuotationPreviewMode;
+  onChangePreviewMode?: (mode: QuotationPreviewMode) => void;
   onJumpToStep: (step: Exclude<WizardStep, 'preview'>) => void;
   onEditQuoteSession: (
     sessionId: string,
@@ -59,12 +68,12 @@ interface QuotationPreviewViewProps {
   onDuplicateActiveQuote: () => void;
   onToggleAnonymousMode: () => void;
   onSaveAnonymousModePermanent: (enabled: boolean) => void;
-  onCopyText: () => void;
-  onShareImage: () => void;
-  onExportImage: (format: ExportImageFormat) => void;
-  onExportPdf: () => void;
+  onCopyText: (variant?: QuotationExportVariant) => void;
+  onShareImage: (variant?: QuotationExportVariant) => void;
+  onExportImage: (format: ExportImageFormat, variant?: QuotationExportVariant) => void;
+  onExportPdf: (variant?: QuotationExportVariant) => void;
   onPrintQuotation: () => void;
-  onOpenGalleryGuide: () => void;
+  onOpenGalleryGuide: (variant?: QuotationExportVariant) => void;
   onOpenDesignSettings: () => void;
 }
 
@@ -111,7 +120,11 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   calc,
   lineShareText,
   lineShareUrl,
+  summaryLineShareText,
+  summaryLineShareUrl,
   isExporting,
+  previewMode: controlledPreviewMode,
+  onChangePreviewMode,
   onJumpToStep,
   onEditQuoteSession,
   onCreateNewQuote,
@@ -142,7 +155,13 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
 
   const [showTextPreview, setShowTextPreview] = useState(false);
   const [imageFormat, setImageFormat] = useState<ExportImageFormat>('png');
-  const [previewMode, setPreviewMode] = useState<'single' | 'compare'>('single');
+  const [internalPreviewMode, setInternalPreviewMode] =
+    useState<QuotationPreviewMode>('single');
+  const previewMode = controlledPreviewMode ?? internalPreviewMode;
+  const setPreviewMode = (mode: QuotationPreviewMode) => {
+    if (onChangePreviewMode) onChangePreviewMode(mode);
+    else setInternalPreviewMode(mode);
+  };
   const [isExportingCompare, setIsExportingCompare] = useState(false);
   const [quoteAId, setQuoteAId] = useState<string>(
     () => sortedSessions[0]?.id || session.id
@@ -310,6 +329,8 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
                 {previewMode === 'compare'
                   ? `เปรียบเทียบใบเสนอราคา (${quoteSessions.length} รายการที่บันทึกไว้)`
+                  : previewMode === 'summary'
+                  ? 'ข้อเสนอราคาและของแถมเบื้องต้น (เฉพาะราคา ส่วนลด และของแถม)'
                   : 'ใบเสนอราคาสำเร็จรูป'}
               </div>
               <h1 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white mt-0.5">
@@ -324,8 +345,8 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-start lg:self-auto">
-              {/* Single vs Side-by-Side Comparison Switcher */}
-              <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+              {/* Single vs Benefits Summary vs Side-by-Side Comparison Switcher */}
+              <div className="inline-flex flex-wrap items-center p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl gap-0.5">
                 <button
                   type="button"
                   onClick={() => setPreviewMode('single')}
@@ -336,7 +357,19 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  ใบเสนอราคา
+                  ใบเสนอราคาเต็ม
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('summary')}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                    previewMode === 'summary'
+                      ? 'bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                  ราคา &amp; ของแถม
                 </button>
                 <button
                   type="button"
@@ -355,7 +388,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 </button>
               </div>
 
-              {previewMode === 'single' && (
+              {(previewMode === 'single' || previewMode === 'summary') && (
                 <>
                   <button
                     type="button"
@@ -412,8 +445,15 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
             </div>
           </div>
 
-          {previewMode === 'single' && (
-            <>
+          {(previewMode === 'single' || previewMode === 'summary') && (() => {
+            const activeVariant: QuotationExportVariant =
+              previewMode === 'summary' ? 'summary' : 'full';
+            const activeLineText =
+              activeVariant === 'summary' ? summaryLineShareText : lineShareText;
+            const activeLineUrl =
+              activeVariant === 'summary' ? summaryLineShareUrl : lineShareUrl;
+            return (
+              <>
               {/* Quick Jump to Any Step + Design Quick Tool */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -459,7 +499,9 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                           โหมดที่ 1: ส่งเป็นข้อความทาง LINE
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                          แบ่งหมวดราคา ดาวน์ ค่างวด และสิทธิประโยชน์อ่านง่าย
+                          {activeVariant === 'summary'
+                            ? 'ข้อความเฉพาะรุ่นรถ ราคา ส่วนลด และรายการของแถมเบื้องต้น'
+                            : 'แบ่งหมวดราคา ดาวน์ ค่างวด และสิทธิประโยชน์อ่านง่าย'}
                         </div>
                       </div>
                     </div>
@@ -467,7 +509,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
 
                   <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                     <a
-                      href={lineShareUrl}
+                      href={activeLineUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-gradient-to-r from-[#06C755] to-[#049e42] hover:from-[#07d65c] hover:to-[#05b84d] text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm transition-all"
@@ -477,7 +519,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     </a>
                     <button
                       type="button"
-                      onClick={onCopyText}
+                      onClick={() => onCopyText(activeVariant)}
                       className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
@@ -541,7 +583,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <button
                       type="button"
                       disabled={isExporting}
-                      onClick={() => onExportImage(imageFormat)}
+                      onClick={() => onExportImage(imageFormat, activeVariant)}
                       className="btn-gold-copper min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <Download className="w-4 h-4 shrink-0" />
@@ -555,7 +597,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <button
                       type="button"
                       disabled={isExporting}
-                      onClick={onShareImage}
+                      onClick={() => onShareImage(activeVariant)}
                       className="min-h-[46px] px-3.5 py-2.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
                     >
                       <Share2 className="w-4 h-4 shrink-0" />
@@ -565,7 +607,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <button
                       type="button"
                       disabled={isExporting}
-                      onClick={onExportPdf}
+                      onClick={() => onExportPdf(activeVariant)}
                       className="btn-midnight min-h-[46px] px-3.5 py-2.5 text-xs font-semibold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-transparent dark:border-slate-700 cursor-pointer"
                     >
                       <FileText className="w-4 h-4 text-amber-300 shrink-0" />
@@ -588,7 +630,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={onOpenGalleryGuide}
+                      onClick={() => onOpenGalleryGuide(activeVariant)}
                       className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
@@ -607,7 +649,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={onCopyText}
+                      onClick={() => onCopyText(activeVariant)}
                       className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3" />
@@ -615,18 +657,25 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     </button>
                   </div>
                   <pre className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs leading-relaxed whitespace-pre-wrap font-sans border border-slate-800 max-h-80 overflow-y-auto">
-                    {lineShareText}
+                    {activeLineText}
                   </pre>
                 </div>
               )}
             </>
-          )}
+            );
+          })()}
         </div>
       </div>
 
-      {/* Main Preview Content: Single Quotation Sheet OR Side-by-Side Comparison */}
+      {/* Main Preview Content: Full Quotation Sheet OR Preliminary Summary OR Side-by-Side Comparison */}
       {previewMode === 'single' ? (
         <QuotationSheet
+          settings={settings}
+          state={session.state}
+          calc={calc}
+        />
+      ) : previewMode === 'summary' ? (
+        <BenefitsSummarySheet
           settings={settings}
           state={session.state}
           calc={calc}
@@ -958,7 +1007,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
 
                   <tr>
                     <td className="py-3 px-4 sm:px-5 text-slate-600 dark:text-slate-400">
-                      ราคาปกติ (MSRP)
+                      ราคาปกติ
                     </td>
                     <td className="py-3 px-4 text-right tabular-nums text-slate-800 dark:text-slate-200">
                       {formatTHB(calcA.normalPrice)} ฿

@@ -37,13 +37,17 @@ import {
   shareFinanceFilesOnly,
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
-import { buildQuotationCanvasImage } from '../utils/quotationCanvas';
+import {
+  buildBenefitsSummaryCanvasImage,
+  buildQuotationCanvasImage,
+} from '../utils/quotationCanvas';
 import { calculateQuote, formatTHB, getLineShareUrl } from '../utils/finance';
 import {
   deleteOnlineUpload,
   fetchOnlineUploads,
   uploadFileOnline,
 } from '../utils/uploadService';
+import { BenefitsSummarySheet } from './BenefitsSummarySheet';
 import { QuotationSheet } from './QuotationSheet';
 
 const POLITE_ENDING_STORAGE_KEY = 'jin_motor_sales_polite_ending_v1';
@@ -98,6 +102,9 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   );
   const [includeQuotationImageInShare, setIncludeQuotationImageInShare] =
     useState(true);
+  const [attachedQuoteVariant, setAttachedQuoteVariant] = useState<
+    'full' | 'summary'
+  >('full');
   const [templateId, setTemplateId] = useState<SalesTemplateId>('intro_promo');
   const [politeEnding, setPoliteEnding] = useState<SalesPoliteEnding>(() => {
     try {
@@ -403,12 +410,16 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
 
   const buildQuotationImageFile = async (): Promise<File | null> => {
     try {
-      const rendered = await buildQuotationCanvasImage({
+      const params = {
         settings,
         state: selectedSession.state,
         calc,
-        format: 'png',
-      });
+        format: 'png' as const,
+      };
+      const rendered =
+        attachedQuoteVariant === 'summary'
+          ? await buildBenefitsSummaryCanvasImage(params)
+          : await buildQuotationCanvasImage(params);
       return new File([rendered.blob], rendered.filename, {
         type: rendered.mimeType,
       });
@@ -569,19 +580,29 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   const handleExportQuotePng = async () => {
     setIsExportingQuote(true);
     try {
-      const rendered = await buildQuotationCanvasImage({
+      const params = {
         settings,
         state: selectedSession.state,
         calc,
-        format: 'png',
-      });
+        format: 'png' as const,
+      };
+      const rendered =
+        attachedQuoteVariant === 'summary'
+          ? await buildBenefitsSummaryCanvasImage(params)
+          : await buildQuotationCanvasImage(params);
       await exportDataUrlAsImage(
         rendered.dataUrl,
         rendered.filename,
         'png',
-        `ใบเสนอราคา ${calc.trim.modelName}`
+        `${
+          attachedQuoteVariant === 'summary' ? 'สรุปราคาและของแถม' : 'ใบเสนอราคา'
+        } ${calc.trim.modelName}`
       );
-      onNotify('สร้างและดาวน์โหลดรูปภาพใบเสนอราคาเรียบร้อยแล้ว');
+      onNotify(
+        attachedQuoteVariant === 'summary'
+          ? 'สร้างและดาวน์โหลดรูปภาพสรุปราคา & ของแถมเรียบร้อยแล้ว'
+          : 'สร้างและดาวน์โหลดรูปภาพใบเสนอราคาเรียบร้อยแล้ว'
+      );
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError')) {
         onNotify('ไม่สามารถสร้างรูปภาพใบเสนอราคาได้');
@@ -594,17 +615,23 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   const handleExportQuotePdf = async () => {
     setIsExportingQuote(true);
     try {
-      const rendered = await buildQuotationCanvasImage({
+      const params = {
         settings,
         state: selectedSession.state,
         calc,
-        format: 'png',
-      });
-      const baseFilename = `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
+        format: 'png' as const,
+      };
+      const rendered =
+        attachedQuoteVariant === 'summary'
+          ? await buildBenefitsSummaryCanvasImage(params)
+          : await buildQuotationCanvasImage(params);
+      const prefix =
+        attachedQuoteVariant === 'summary' ? 'สรุปราคาและของแถม' : 'ใบเสนอราคา';
+      const baseFilename = `${prefix}_${calc.trim.modelName}_${calc.trim.trimName}`
         .replace(/\s+/g, '_')
         .replace(/[^\w\u0E00-\u0E7F-]/g, '');
       await exportImageDataUrlAsPdf(rendered.dataUrl, baseFilename);
-      onNotify('ดาวน์โหลดใบเสนอราคาเป็น PDF เรียบร้อยแล้ว');
+      onNotify('ดาวน์โหลดเอกสารเป็น PDF เรียบร้อยแล้ว');
     } catch {
       onNotify('ไม่สามารถสร้างไฟล์ PDF ได้');
     } finally {
@@ -928,26 +955,38 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowFullQuoteSheet((v) => !v)}
-              className="w-full min-h-[42px] px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Eye className="w-4 h-4" />
-              <span>
-                {showFullQuoteSheet
-                  ? 'ซ่อนตัวอย่างใบเสนอราคาฉบับเต็ม'
-                  : 'เปิดดูตัวอย่างใบเสนอราคาฉบับเต็ม (ราคา โปรโมชั่น เงื่อนไข)'}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFullQuoteSheet((v) => !v)}
+                className="flex-1 min-h-[42px] px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Eye className="w-4 h-4" />
+                <span>
+                  {showFullQuoteSheet
+                    ? 'ซ่อนตัวอย่างเอกสาร'
+                    : attachedQuoteVariant === 'summary'
+                    ? 'ดูตัวอย่างแบบสรุปราคา & ของแถม (เบื้องต้น)'
+                    : 'ดูตัวอย่างใบเสนอราคาฉบับเต็ม (ราคา โปรโมชั่น เงื่อนไข)'}
+                </span>
+              </button>
+            </div>
 
             {showFullQuoteSheet && (
               <div className="pt-2 overflow-x-auto">
-                <QuotationSheet
-                  settings={settings}
-                  state={selectedSession.state}
-                  calc={calc}
-                />
+                {attachedQuoteVariant === 'summary' ? (
+                  <BenefitsSummarySheet
+                    settings={settings}
+                    state={selectedSession.state}
+                    calc={calc}
+                  />
+                ) : (
+                  <QuotationSheet
+                    settings={settings}
+                    state={selectedSession.state}
+                    calc={calc}
+                  />
+                )}
               </div>
             )}
           </section>
@@ -1118,8 +1157,8 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                 </div>
               </div>
 
-              {/* Attach Quotation PNG Checkbox */}
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+              {/* Attach Quotation PNG Checkbox + Variant Selector */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1133,6 +1172,33 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                     แนบไฟล์รูปใบเสนอราคา (PNG) รวมไปพร้อมรูปโบรชัวร์เมื่อกดส่ง
                   </span>
                 </label>
+
+                {includeQuotationImageInShare && (
+                  <div className="grid grid-cols-2 gap-1.5 pl-6">
+                    <button
+                      type="button"
+                      onClick={() => setAttachedQuoteVariant('full')}
+                      className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                        attachedQuoteVariant === 'full'
+                          ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ใบเสนอราคาเต็ม
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedQuoteVariant('summary')}
+                      className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                        attachedQuoteVariant === 'summary'
+                          ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      ราคา &amp; ของแถม (เบื้องต้น)
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Editable Message Textarea */}

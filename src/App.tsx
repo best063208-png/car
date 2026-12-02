@@ -22,7 +22,11 @@ import { FinanceSubmissionView } from './components/FinanceSubmissionView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaymentComparisonPanel } from './components/PaymentComparisonPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { QuotationPreviewView } from './components/QuotationPreviewView';
+import {
+  QuotationExportVariant,
+  QuotationPreviewMode,
+  QuotationPreviewView,
+} from './components/QuotationPreviewView';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { StepWizard } from './components/StepWizard';
 import { VehicleColorsGalleryView } from './components/VehicleColorsGalleryView';
@@ -52,8 +56,12 @@ import {
   isIosDevice,
   shareImageDataUrl,
 } from './utils/exportQuote';
-import { buildQuotationCanvasImage } from './utils/quotationCanvas';
 import {
+  buildBenefitsSummaryCanvasImage,
+  buildQuotationCanvasImage,
+} from './utils/quotationCanvas';
+import {
+  buildBenefitsSummaryLineText,
   buildLineShareText,
   calculateQuote,
   getLineShareUrl,
@@ -310,6 +318,8 @@ export default function App() {
     }
   });
   const [activeView, setActiveView] = useState<AppView>('calculator');
+  const [quotationPreviewTab, setQuotationPreviewTab] =
+    useState<QuotationPreviewMode>('single');
   const [settingsInitialTab, setSettingsInitialTab] =
     useState<SettingsTab>('showroom');
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
@@ -421,6 +431,16 @@ export default function App() {
     [lineShareText]
   );
 
+  const summaryLineShareText = useMemo(
+    () => buildBenefitsSummaryLineText(settings, activeSession.state, calc),
+    [settings, activeSession.state, calc]
+  );
+
+  const summaryLineShareUrl = useMemo(
+    () => getLineShareUrl(summaryLineShareText),
+    [summaryLineShareText]
+  );
+
   const handleSelectTrim = (trim: VehicleTrim) => {
     updateActiveQuoteState((prev) => {
       const nextTenor =
@@ -466,6 +486,7 @@ export default function App() {
         currentStep: 'preview',
         hasVisitedPreview: true,
       }));
+      setQuotationPreviewTab('single');
       setActiveView('quotation');
     } else {
       updateActiveSession((session) => ({
@@ -611,34 +632,54 @@ export default function App() {
     showToast('ลบสูตรส่วนลดดอกเบี้ยที่บันทึกไว้แล้ว');
   };
 
-  const handleCopyText = async () => {
+  const handleCopyText = async (variant: QuotationExportVariant = 'full') => {
+    const targetText =
+      variant === 'summary' ? summaryLineShareText : lineShareText;
     try {
-      await navigator.clipboard.writeText(lineShareText);
-      showToast('คัดลอกข้อความใบเสนอราคาสำหรับส่ง LINE เรียบร้อยแล้ว');
+      await navigator.clipboard.writeText(targetText);
+      showToast(
+        variant === 'summary'
+          ? 'คัดลอกข้อความสรุปราคาและของแถมสำหรับส่ง LINE เรียบร้อยแล้ว'
+          : 'คัดลอกข้อความใบเสนอราคาสำหรับส่ง LINE เรียบร้อยแล้ว'
+      );
     } catch {
       showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาลองใหม่อีกครั้ง');
     }
   };
 
-  const buildSafeFilename = () => {
-    return `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
+  const buildSafeFilename = (variant: QuotationExportVariant = 'full') => {
+    const prefix =
+      variant === 'summary' ? 'สรุปราคาและของแถม' : 'ใบเสนอราคา';
+    return `${prefix}_${calc.trim.modelName}_${calc.trim.trimName}`
       .replace(/\s+/g, '_')
       .replace(/[^\w\u0E00-\u0E7F-]/g, '');
   };
 
-  const handleShareImage = async () => {
+  const renderQuoteCanvasByVariant = (
+    variant: QuotationExportVariant,
+    format: ExportImageFormat
+  ) => {
+    const params = {
+      settings,
+      state: activeSession.state,
+      calc,
+      format,
+    };
+    return variant === 'summary'
+      ? buildBenefitsSummaryCanvasImage(params)
+      : buildQuotationCanvasImage(params);
+  };
+
+  const handleShareImage = async (variant: QuotationExportVariant = 'full') => {
     setIsExporting(true);
+    const titlePrefix =
+      variant === 'summary' ? 'สรุปราคา & ของแถม' : 'ใบเสนอราคา';
     try {
-      const rendered = await buildQuotationCanvasImage({
-        settings,
-        state: activeSession.state,
-        calc,
-        format: 'png',
-      });
+      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
       const result = await shareImageDataUrl(
         rendered.dataUrl,
         rendered.filename,
-        `ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`
+        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`
       );
       if (result === 'permission_denied') {
         setGalleryModal({
@@ -651,7 +692,7 @@ export default function App() {
         showToast(
           result === 'shared'
             ? 'เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว'
-            : 'บันทึกรูปภาพใบเสนอราคาแล้ว สามารถส่งต่อเข้า LINE ได้ทันที'
+            : `บันทึกรูปภาพ${titlePrefix}แล้ว สามารถส่งต่อเข้า LINE ได้ทันที`
         );
       }
     } catch (err) {
@@ -663,20 +704,20 @@ export default function App() {
     }
   };
 
-  const handleExportImage = async (format: ExportImageFormat = 'png') => {
+  const handleExportImage = async (
+    format: ExportImageFormat = 'png',
+    variant: QuotationExportVariant = 'full'
+  ) => {
     setIsExporting(true);
+    const titlePrefix =
+      variant === 'summary' ? 'สรุปราคา & ของแถม' : 'ใบเสนอราคา';
     try {
-      const rendered = await buildQuotationCanvasImage({
-        settings,
-        state: activeSession.state,
-        calc,
-        format,
-      });
+      const rendered = await renderQuoteCanvasByVariant(variant, format);
       const result = await exportDataUrlAsImage(
         rendered.dataUrl,
         rendered.filename,
         format,
-        `ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`
+        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`
       );
       if (result.method === 'share_sheet') {
         showToast(
@@ -709,17 +750,14 @@ export default function App() {
     }
   };
 
-  const handleOpenGalleryGuide = async () => {
-    const fallbackFilename = `${buildSafeFilename()}.png`;
+  const handleOpenGalleryGuide = async (
+    variant: QuotationExportVariant = 'full'
+  ) => {
+    const fallbackFilename = `${buildSafeFilename(variant)}.png`;
     let dataUrl: string | null = null;
     let filename = fallbackFilename;
     try {
-      const rendered = await buildQuotationCanvasImage({
-        settings,
-        state: activeSession.state,
-        calc,
-        format: 'png',
-      });
+      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
       dataUrl = rendered.dataUrl;
       filename = rendered.filename;
     } catch {
@@ -740,17 +778,16 @@ export default function App() {
     }
   };
 
-  const handleExportPdf = async () => {
+  const handleExportPdf = async (variant: QuotationExportVariant = 'full') => {
     setIsExporting(true);
     try {
-      const rendered = await buildQuotationCanvasImage({
-        settings,
-        state: activeSession.state,
-        calc,
-        format: 'png',
-      });
-      await exportImageDataUrlAsPdf(rendered.dataUrl, buildSafeFilename());
-      showToast('สร้างไฟล์ PDF ใบเสนอราคาเรียบร้อยแล้ว');
+      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
+      await exportImageDataUrlAsPdf(rendered.dataUrl, buildSafeFilename(variant));
+      showToast(
+        variant === 'summary'
+          ? 'สร้างไฟล์ PDF สรุปราคาและของแถมเรียบร้อยแล้ว'
+          : 'สร้างไฟล์ PDF ใบเสนอราคาเรียบร้อยแล้ว'
+      );
     } catch {
       showToast('เกิดข้อผิดพลาดในการสร้างไฟล์ PDF');
     } finally {
@@ -1499,9 +1536,17 @@ export default function App() {
             settings={settings}
             state={activeSession.state}
             calc={calc}
+            isExporting={isExporting}
             onUpdateState={updateActiveQuoteState}
             onSelectTrim={handleSelectTrim}
             onSaveBenefitsToModel={handleSaveBenefitsToModel}
+            onOpenBenefitsSummary={() => {
+              setQuotationPreviewTab('summary');
+              setActiveView('quotation');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onShareSummaryImage={() => handleShareImage('summary')}
+            onExportSummaryImage={() => handleExportImage('png', 'summary')}
             onGoToCalculator={() => {
               if (activeSession.currentStep === 'preview') {
                 updateActiveSession((s) => ({ ...s, currentStep: 5 }));
@@ -1519,6 +1564,10 @@ export default function App() {
             calc={calc}
             lineShareText={lineShareText}
             lineShareUrl={lineShareUrl}
+            summaryLineShareText={summaryLineShareText}
+            summaryLineShareUrl={summaryLineShareUrl}
+            previewMode={quotationPreviewTab}
+            onChangePreviewMode={setQuotationPreviewTab}
             isExporting={isExporting}
             onJumpToStep={(step) => handleChangeWizardStep(step)}
             onEditQuoteSession={handleEditQuoteSession}

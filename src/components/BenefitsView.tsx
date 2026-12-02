@@ -1,9 +1,13 @@
 import React from 'react';
 import {
   Check,
+  Download,
+  Eye,
+  Gift,
   Plus,
   RotateCcw,
   Save,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import { ALL_BENEFIT_KEYS } from '../data/defaultCatalog';
@@ -25,6 +29,10 @@ interface BenefitsViewProps {
   onSelectTrim: (trim: VehicleTrim) => void;
   onSaveBenefitsToModel: (trimId: string, benefits: BenefitCategories) => void;
   onGoToCalculator: () => void;
+  onOpenBenefitsSummary?: () => void;
+  onShareSummaryImage?: () => void;
+  onExportSummaryImage?: () => void;
+  isExporting?: boolean;
 }
 
 const CARD_SURFACE = 'card-premium rounded-2xl';
@@ -37,6 +45,10 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
   onSelectTrim,
   onSaveBenefitsToModel,
   onGoToCalculator,
+  onOpenBenefitsSummary,
+  onShareSummaryImage,
+  onExportSummaryImage,
+  isExporting = false,
 }) => {
   const { trim, activeBenefits } = calc;
   const activeTrims = settings.trims.filter((t) => t.active);
@@ -163,6 +175,58 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Preliminary Summary Offer Action Card (Price & Discount + Benefits/Freebies ONLY) */}
+      {(onOpenBenefitsSummary || onShareSummaryImage || onExportSummaryImage) && (
+        <div className="card-midnight-hero rounded-2xl p-4 sm:p-6 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border border-amber-400/30">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+              <Gift className="w-4 h-4 shrink-0" />
+              <span>ใบเสนอราคา &amp; ของแถมเบื้องต้น (ไม่มีค่างวด / ยอดวันรับรถ)</span>
+            </div>
+            <div className="text-sm sm:text-base font-extrabold text-white">
+              ส่งสรุปราคาตัวรถ ส่วนลด และสิทธิประโยชน์ของแถมให้ลูกค้าทาง LINE ทันที
+            </div>
+            <p className="text-xs text-slate-300">
+              แสดงเฉพาะชื่อรุ่นรถ + หัวข้อ 1 สรุปราคาและส่วนลด + หัวข้อ 2 สิทธิประโยชน์และของแถม เหมาะสำหรับแจ้งโปรเบื้องต้นก่อนจัดไฟแนนซ์
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenBenefitsSummary && (
+              <button
+                type="button"
+                onClick={onOpenBenefitsSummary}
+                className="min-h-[44px] px-4 py-2 text-xs font-extrabold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="w-4 h-4 shrink-0" />
+                <span>ดูจัดรูปแบบใบเสนอของแถม</span>
+              </button>
+            )}
+            {onShareSummaryImage && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={onShareSummaryImage}
+                className="min-h-[44px] px-4 py-2 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-4 h-4 shrink-0" />
+                <span>{isExporting ? 'กำลังสร้างรูป...' : 'แชร์รูปเข้า LINE'}</span>
+              </button>
+            )}
+            {onExportSummaryImage && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={onExportSummaryImage}
+                className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white border border-white/20 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>บันทึกรูป</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Editable 6 Core Benefits + Extra Items */}
       <div className={`${CARD_SURFACE} p-5 sm:p-7 space-y-5`}>
