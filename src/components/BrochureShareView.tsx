@@ -32,12 +32,12 @@ import {
 } from '../data/brochures';
 import { BrochureAsset, DealerSettings, QuoteSession } from '../types/dealer';
 import {
-  exportQuotationAsImage,
-  exportQuotationAsPdf,
-  renderNodeToImageDataUrl,
+  exportDataUrlAsImage,
+  exportImageDataUrlAsPdf,
   shareFinanceFilesOnly,
   shareFinanceSubmissionToLine,
 } from '../utils/exportQuote';
+import { buildQuotationCanvasImage } from '../utils/quotationCanvas';
 import { calculateQuote, formatTHB, getLineShareUrl } from '../utils/finance';
 import {
   deleteOnlineUpload,
@@ -147,7 +147,6 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const exportSheetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -403,20 +402,15 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   };
 
   const buildQuotationImageFile = async (): Promise<File | null> => {
-    if (!exportSheetRef.current) return null;
     try {
-      const dataUrl = await renderNodeToImageDataUrl(
-        exportSheetRef.current,
-        'png'
-      );
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const safeName =
-        `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
-          .replace(/\s+/g, '_')
-          .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-      return new File([blob], `${safeName}.png`, {
-        type: 'image/png',
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: selectedSession.state,
+        calc,
+        format: 'png',
+      });
+      return new File([rendered.blob], rendered.filename, {
+        type: rendered.mimeType,
       });
     } catch {
       return null;
@@ -573,15 +567,17 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   };
 
   const handleExportQuotePng = async () => {
-    if (!exportSheetRef.current) return;
     setIsExportingQuote(true);
     try {
-      const filename = `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
-        .replace(/\s+/g, '_')
-        .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-      await exportQuotationAsImage(
-        exportSheetRef.current,
-        filename,
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: selectedSession.state,
+        calc,
+        format: 'png',
+      });
+      await exportDataUrlAsImage(
+        rendered.dataUrl,
+        rendered.filename,
         'png',
         `ใบเสนอราคา ${calc.trim.modelName}`
       );
@@ -596,13 +592,18 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   };
 
   const handleExportQuotePdf = async () => {
-    if (!exportSheetRef.current) return;
     setIsExportingQuote(true);
     try {
-      const filename = `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: selectedSession.state,
+        calc,
+        format: 'png',
+      });
+      const baseFilename = `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
         .replace(/\s+/g, '_')
         .replace(/[^\w\u0E00-\u0E7F-]/g, '');
-      await exportQuotationAsPdf(exportSheetRef.current, filename);
+      await exportImageDataUrlAsPdf(rendered.dataUrl, baseFilename);
       onNotify('ดาวน์โหลดใบเสนอราคาเป็น PDF เรียบร้อยแล้ว');
     } catch {
       onNotify('ไม่สามารถสร้างไฟล์ PDF ได้');
@@ -1211,22 +1212,6 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
             </div>
           </div>
         </aside>
-      </div>
-
-      {/* Hidden Export Sheet for Quotation Download & Share directly inside Brochure tab */}
-      <div
-        aria-hidden="true"
-        className="no-print fixed left-0 top-0 w-0 h-0 overflow-hidden pointer-events-none -z-50"
-      >
-        <div className="w-[800px]">
-          <QuotationSheet
-            forExport
-            sheetRef={exportSheetRef}
-            settings={settings}
-            state={selectedSession.state}
-            calc={calc}
-          />
-        </div>
       </div>
 
       {/* Lightbox Modal */}

@@ -239,6 +239,130 @@ export async function exportQuotationAsPdf(
   pdf.save(`${filename}.pdf`);
 }
 
+export async function exportDataUrlAsImage(
+  dataUrl: string,
+  fullFilename: string,
+  format: ExportImageFormat = 'png',
+  title = 'ใบเสนอราคารถยนต์'
+): Promise<GallerySaveResult> {
+  const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+  };
+
+  if (
+    isIosDevice() &&
+    typeof nav.share === 'function' &&
+    typeof nav.canShare === 'function'
+  ) {
+    try {
+      const response = await fetch(dataUrl);
+      const blob = await response.blob();
+      const file = new File([blob], fullFilename, { type: mime });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ title, files: [file] });
+        return { method: 'share_sheet', dataUrl, filename: fullFilename };
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      if (
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+      ) {
+        return { method: 'permission_denied', dataUrl, filename: fullFilename };
+      }
+    }
+  }
+
+  try {
+    triggerFileDownload(dataUrl, fullFilename);
+    return { method: 'download', dataUrl, filename: fullFilename };
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+    ) {
+      return { method: 'permission_denied', dataUrl, filename: fullFilename };
+    }
+    throw err;
+  }
+}
+
+export async function shareImageDataUrl(
+  dataUrl: string,
+  fullFilename: string,
+  title: string
+): Promise<'shared' | 'downloaded' | 'permission_denied'> {
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  const mime = blob.type || 'image/png';
+  const file = new File([blob], fullFilename, { type: mime });
+
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+  };
+
+  if (
+    typeof nav.share === 'function' &&
+    typeof nav.canShare === 'function' &&
+    nav.canShare({ files: [file] })
+  ) {
+    try {
+      await nav.share({ title, files: [file] });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      if (
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+      ) {
+        return 'permission_denied';
+      }
+    }
+  }
+
+  triggerFileDownload(dataUrl, fullFilename);
+  return 'downloaded';
+}
+
+export async function exportImageDataUrlAsPdf(
+  dataUrl: string,
+  baseFilename: string
+): Promise<void> {
+  const img = new Image();
+  img.src = dataUrl;
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () =>
+      reject(new Error('ไม่สามารถประมวลผลรูปภาพใบเสนอราคาได้'));
+  });
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 8;
+  const usableWidth = pageWidth - margin * 2;
+  const usableHeight = pageHeight - margin * 2;
+
+  const imgRatio = img.width / img.height;
+  let renderWidth = usableWidth;
+  let renderHeight = renderWidth / imgRatio;
+
+  if (renderHeight > usableHeight) {
+    renderHeight = usableHeight;
+    renderWidth = renderHeight * imgRatio;
+  }
+
+  const offsetX = (pageWidth - renderWidth) / 2;
+  pdf.addImage(dataUrl, 'PNG', offsetX, margin, renderWidth, renderHeight);
+  pdf.save(`${baseFilename.replace(/\.(png|jpg|pdf)$/i, '')}.pdf`);
+}
+
 export type FinanceShareResult =
   | 'shared_with_files'
   | 'shared_files_only'

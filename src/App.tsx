@@ -23,7 +23,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaymentComparisonPanel } from './components/PaymentComparisonPanel';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuotationPreviewView } from './components/QuotationPreviewView';
-import { QuotationSheet } from './components/QuotationSheet';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { StepWizard } from './components/StepWizard';
 import { VehicleColorsGalleryView } from './components/VehicleColorsGalleryView';
@@ -47,13 +46,13 @@ import {
   WizardStep,
 } from './types/dealer';
 import {
+  exportDataUrlAsImage,
+  exportImageDataUrlAsPdf,
   ExportImageFormat,
-  exportQuotationAsImage,
-  exportQuotationAsPdf,
   isIosDevice,
-  renderNodeToImageDataUrl,
-  shareQuotationImage,
+  shareImageDataUrl,
 } from './utils/exportQuote';
+import { buildQuotationCanvasImage } from './utils/quotationCanvas';
 import {
   buildLineShareText,
   calculateQuote,
@@ -327,7 +326,6 @@ export default function App() {
     permissionDenied: boolean;
   } | null>(null);
 
-  const exportSheetRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const activeSession = useMemo(() => {
@@ -629,23 +627,23 @@ export default function App() {
   };
 
   const handleShareImage = async () => {
-    if (!exportSheetRef.current) return;
     setIsExporting(true);
-    const filename = buildSafeFilename();
     try {
-      const result = await shareQuotationImage(
-        exportSheetRef.current,
-        filename,
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: activeSession.state,
+        calc,
+        format: 'png',
+      });
+      const result = await shareImageDataUrl(
+        rendered.dataUrl,
+        rendered.filename,
         `ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`
       );
       if (result === 'permission_denied') {
-        const fallbackUrl = await renderNodeToImageDataUrl(
-          exportSheetRef.current,
-          'png'
-        ).catch(() => null);
         setGalleryModal({
-          dataUrl: fallbackUrl,
-          filename: `${filename}.png`,
+          dataUrl: rendered.dataUrl,
+          filename: rendered.filename,
           permissionDenied: true,
         });
         showToast('สิทธิ์เข้าถึงรูปภาพ/การแชร์ถูกจำกัด กรุณาดูวิธีอนุญาตหรือกดค้างที่รูปเพื่อบันทึก');
@@ -666,13 +664,17 @@ export default function App() {
   };
 
   const handleExportImage = async (format: ExportImageFormat = 'png') => {
-    if (!exportSheetRef.current) return;
     setIsExporting(true);
-    const filename = buildSafeFilename();
     try {
-      const result = await exportQuotationAsImage(
-        exportSheetRef.current,
-        filename,
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: activeSession.state,
+        calc,
+        format,
+      });
+      const result = await exportDataUrlAsImage(
+        rendered.dataUrl,
+        rendered.filename,
         format,
         `ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`
       );
@@ -708,14 +710,20 @@ export default function App() {
   };
 
   const handleOpenGalleryGuide = async () => {
-    const filename = `${buildSafeFilename()}.png`;
+    const fallbackFilename = `${buildSafeFilename()}.png`;
     let dataUrl: string | null = null;
-    if (exportSheetRef.current) {
-      try {
-        dataUrl = await renderNodeToImageDataUrl(exportSheetRef.current, 'png');
-      } catch {
-        dataUrl = null;
-      }
+    let filename = fallbackFilename;
+    try {
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: activeSession.state,
+        calc,
+        format: 'png',
+      });
+      dataUrl = rendered.dataUrl;
+      filename = rendered.filename;
+    } catch {
+      dataUrl = null;
     }
     setGalleryModal({
       dataUrl,
@@ -733,10 +741,15 @@ export default function App() {
   };
 
   const handleExportPdf = async () => {
-    if (!exportSheetRef.current) return;
     setIsExporting(true);
     try {
-      await exportQuotationAsPdf(exportSheetRef.current, buildSafeFilename());
+      const rendered = await buildQuotationCanvasImage({
+        settings,
+        state: activeSession.state,
+        calc,
+        format: 'png',
+      });
+      await exportImageDataUrlAsPdf(rendered.dataUrl, buildSafeFilename());
       showToast('สร้างไฟล์ PDF ใบเสนอราคาเรียบร้อยแล้ว');
     } catch {
       showToast('เกิดข้อผิดพลาดในการสร้างไฟล์ PDF');
@@ -1610,22 +1623,6 @@ export default function App() {
           />
         )}
         </main>
-      </div>
-
-      {/* Dedicated Fixed-800px Export Sheet */}
-      <div
-        aria-hidden="true"
-        className="no-print fixed left-0 top-0 w-0 h-0 overflow-hidden pointer-events-none -z-50"
-      >
-        <div className="w-[800px]">
-          <QuotationSheet
-            forExport
-            sheetRef={exportSheetRef}
-            settings={settings}
-            state={activeSession.state}
-            calc={calc}
-          />
-        </div>
       </div>
 
       {/* Mobile Gallery Save & Permission Guide Modal */}

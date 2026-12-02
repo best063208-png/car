@@ -403,7 +403,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
             )}
             {state.customerPhone.trim() && (
               <div
-                className="font-mono-num mt-0.5"
+                className="tabular-nums mt-0.5"
                 style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
               >
                 โทร: {state.customerPhone.trim()}
@@ -455,7 +455,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 ราคารถสุทธิ
               </div>
               <div
-                className="font-bold font-mono-num mt-1.5"
+                className="font-bold tabular-nums mt-1.5"
                 style={{ fontSize: `${fsXl}px` }}
               >
                 {formatTHB(calc.netCarPrice)}{' '}
@@ -472,7 +472,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 ยอดชำระวันรับรถสุทธิ
               </div>
               <div
-                className="font-extrabold font-mono-num mt-1"
+                className="font-extrabold tabular-nums mt-1"
                 style={{ fontSize: `${fsHero}px`, color: heroHighlightPositive }}
               >
                 {formatTHB(calc.totalDeliveryCashDue)}{' '}
@@ -489,7 +489,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 ค่างวดรายเดือน
               </div>
               <div
-                className="font-extrabold font-mono-num mt-1"
+                className="font-extrabold tabular-nums mt-1"
                 style={{ fontSize: `${fsHero}px`, color: heroAccentColor }}
               >
                 {formatTHB(calc.monthlyInstallment)}{' '}
@@ -503,13 +503,13 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 ระยะเวลาผ่อน &amp; ดอกเบี้ย
               </div>
               <div
-                className="font-bold font-mono-num mt-1.5"
+                className="font-bold tabular-nums mt-1.5"
                 style={{ fontSize: `${fsLg}px` }}
               >
                 {calc.tenorMonths} งวด ({calc.tenorYears} ปี)
               </div>
               <div
-                className="opacity-80 font-mono-num mt-0.5"
+                className="opacity-80 tabular-nums mt-0.5"
                 style={{ fontSize: `${fsXs}px` }}
               >
                 ดอกเบี้ย {calc.effectiveInterestRate.toFixed(2)}% ต่อปี
@@ -524,7 +524,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 ยอดชำระวันรับรถสุทธิ
               </div>
               <div
-                className="font-extrabold font-mono-num mt-1"
+                className="font-extrabold tabular-nums mt-1"
                 style={{ fontSize: `${fsHero}px`, color: heroHighlightPositive }}
               >
                 {formatTHB(calc.totalDeliveryCashDue)}{' '}
@@ -572,35 +572,35 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
               </span>
               สรุปราคารถและส่วนลด
             </h3>
-            <dl className="mt-3 space-y-2" style={{ fontSize: `${baseFs}px` }}>
-              <div className="flex justify-between gap-4">
-                <dt style={{ color: mutedBodyColor }}>ราคาปกติ</dt>
-                <dd className="font-mono-num font-medium">
+            <dl className="mt-3 space-y-2.5" style={{ fontSize: `${baseFs}px` }}>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ราคาปกติ</dt>
+                <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                   {formatTHB(calc.normalPrice)} บาท
                 </dd>
               </div>
               {calc.baseSpecialPrice !== calc.normalPrice && (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ราคาพิเศษแคมเปญ</dt>
-                  <dd className="font-mono-num font-medium">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ราคาพิเศษแคมเปญ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.baseSpecialPrice)} บาท
                   </dd>
                 </div>
               )}
               {calc.vehicleDiscount > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ส่วนลดราคาตัวรถ</dt>
-                  <dd className="font-mono-num font-medium text-emerald-700">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ส่วนลดราคาตัวรถ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium text-emerald-700">
                     -{formatTHB(calc.vehicleDiscount)} บาท
                   </dd>
                 </div>
               )}
               <div
-                className="flex justify-between gap-4 pt-2 border-t font-semibold"
+                className="flex items-baseline justify-between gap-3 pt-2 border-t font-semibold"
                 style={{ borderColor: subtleDividerColor }}
               >
-                <dt>ราคารถสุทธิ</dt>
-                <dd className="font-mono-num font-bold">
+                <dt className="min-w-0 flex-1">ราคารถสุทธิ</dt>
+                <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-bold">
                   {formatTHB(calc.netCarPrice)} บาท
                 </dd>
               </div>
@@ -631,103 +631,103 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 : 'รายละเอียดการผ่อนและยอดจัด'}
             </h3>
             {calc.isCashPurchase ? (
-              <dl className="mt-3 space-y-2" style={{ fontSize: `${baseFs}px` }}>
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>รูปแบบการซื้อ</dt>
-                  <dd className="font-bold text-emerald-700">
+              <dl className="mt-3 space-y-2.5" style={{ fontSize: `${baseFs}px` }}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>รูปแบบการซื้อ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right font-bold text-emerald-700">
                     ซื้อเงินสด (ชำระเต็มจำนวน)
                   </dd>
                 </div>
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ราคารถสุทธิ</dt>
-                  <dd className="font-mono-num font-semibold">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ราคารถสุทธิ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-semibold">
                     {formatTHB(calc.netCarPrice)} บาท
                   </dd>
                 </div>
                 <div
-                  className="flex justify-between gap-4"
+                  className="flex items-baseline justify-between gap-3"
                   style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
                 >
-                  <dt>ยอดจัดไฟแนนซ์</dt>
-                  <dd className="font-mono-num">0 บาท</dd>
+                  <dt className="min-w-0 flex-1">ยอดจัดไฟแนนซ์</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums">0 บาท</dd>
                 </div>
                 <div
-                  className="flex justify-between gap-4"
+                  className="flex items-baseline justify-between gap-3"
                   style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
                 >
-                  <dt>ดอกเบี้ยและค่างวด</dt>
-                  <dd className="font-mono-num">ไม่มี (0 บาท)</dd>
+                  <dt className="min-w-0 flex-1">ดอกเบี้ยและค่างวด</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums">ไม่มี (0 บาท)</dd>
                 </div>
               </dl>
             ) : (
-              <dl className="mt-3 space-y-2" style={{ fontSize: `${baseFs}px` }}>
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>
+              <dl className="mt-3 space-y-2.5" style={{ fontSize: `${baseFs}px` }}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>
                     เงินดาวน์ ({calc.downPercentActual.toFixed(1)}%)
                   </dt>
-                  <dd className="font-mono-num font-medium">
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.downPaymentGross)} บาท
                   </dd>
                 </div>
                 {calc.downPaymentSubsidy > 0 && (
-                  <div className="flex justify-between gap-4">
-                    <dt style={{ color: mutedBodyColor }}>หักส่วนลดเพิ่มเป็นเงินดาวน์</dt>
-                    <dd className="font-mono-num font-medium text-emerald-700">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>หักส่วนลดเพิ่มเป็นเงินดาวน์</dt>
+                    <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium text-emerald-700">
                       -{formatTHB(calc.downPaymentSubsidy)} บาท
                     </dd>
                   </div>
                 )}
-                <div className="flex justify-between gap-4">
-                  <dt className="font-medium">เงินดาวน์คงเหลือ</dt>
-                  <dd className="font-mono-num font-semibold">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1 font-medium">เงินดาวน์คงเหลือ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-semibold">
                     {formatTHB(calc.netDownPayment)} บาท
                   </dd>
                 </div>
                 <div
-                  className="flex justify-between gap-4 pt-2 border-t"
+                  className="flex items-baseline justify-between gap-3 pt-2 border-t"
                   style={{ borderColor: subtleDividerColor }}
                 >
-                  <dt className="font-semibold">ยอดจัดไฟแนนซ์</dt>
-                  <dd className="font-mono-num font-bold">
+                  <dt className="min-w-0 flex-1 font-semibold">ยอดจัดไฟแนนซ์</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-bold">
                     {formatTHB(calc.financeAmount)} บาท
                   </dd>
                 </div>
                 <div
-                  className="flex justify-between gap-4"
+                  className="flex items-baseline justify-between gap-3"
                   style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
                 >
-                  <dt>อัตราดอกเบี้ยสุทธิ</dt>
-                  <dd className="font-mono-num font-semibold">
+                  <dt className="min-w-0 flex-1">อัตราดอกเบี้ยสุทธิ</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-semibold">
                     {calc.effectiveInterestRate.toFixed(2)}% ต่อปี
                   </dd>
                 </div>
                 {calc.specialDiscountActive && (
                   <div
-                    className="flex justify-between gap-4 text-emerald-700"
+                    className="flex items-baseline justify-between gap-3 text-emerald-700"
                     style={{ fontSize: `${fsXs}px` }}
                   >
-                    <dt>{calc.specialDiscountLabel}</dt>
-                    <dd className="font-mono-num font-medium">
+                    <dt className="min-w-0 flex-1">{calc.specialDiscountLabel}</dt>
+                    <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                       {calc.baseInterestRate.toFixed(2)}% →{' '}
                       {calc.rateAfterSpecialDiscount.toFixed(2)}%
                     </dd>
                   </div>
                 )}
                 <div
-                  className="flex justify-between gap-4"
+                  className="flex items-baseline justify-between gap-3"
                   style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
                 >
-                  <dt>ดอกเบี้ยทั้งหมด ({calc.tenorYears} ปี)</dt>
-                  <dd className="font-mono-num">
+                  <dt className="min-w-0 flex-1">ดอกเบี้ยทั้งหมด ({calc.tenorYears} ปี)</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums">
                     {formatTHBDecimal(calc.totalInterest)} บาท
                   </dd>
                 </div>
                 <div
-                  className="flex justify-between gap-4"
+                  className="flex items-baseline justify-between gap-3"
                   style={{ fontSize: `${fsXs}px`, color: mutedBodyColor }}
                 >
-                  <dt>ยอดชำระรวม</dt>
-                  <dd className="font-mono-num">
+                  <dt className="min-w-0 flex-1">ยอดชำระรวม</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums">
                     {formatTHBDecimal(calc.totalPayable)} บาท
                   </dd>
                 </div>
@@ -769,24 +769,24 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
             </h3>
             <dl className="mt-3 space-y-2.5" style={{ fontSize: `${baseFs}px` }}>
               {calc.isCashPurchase ? (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ราคารถสุทธิ (ซื้อสด)</dt>
-                  <dd className="font-mono-num font-medium">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ราคารถสุทธิ (ซื้อสด)</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.netCarPrice)} บาท
                   </dd>
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between gap-4">
-                    <dt style={{ color: mutedBodyColor }}>เงินดาวน์คงเหลือ</dt>
-                    <dd className="font-mono-num font-medium">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>เงินดาวน์คงเหลือ</dt>
+                    <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                       {formatTHB(calc.netDownPayment)} บาท
                     </dd>
                   </div>
                   {calc.downPaymentSubsidy > 0 && (
-                    <div className="flex justify-between gap-4">
-                      <dt style={{ color: mutedBodyColor }}>ค่า VAT 7% (กรณีซับดาวน์)</dt>
-                      <dd className="font-mono-num font-medium">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ค่า VAT 7% (กรณีซับดาวน์)</dt>
+                      <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                         {calc.includeVat
                           ? `${formatTHB(calc.subsidyVatAmount)} บาท`
                           : 'ไม่เก็บ (0 บาท)'}
@@ -796,49 +796,49 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                 </>
               )}
               {calc.registrationFee > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ค่าจดทะเบียน</dt>
-                  <dd className="font-mono-num font-medium">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ค่าจดทะเบียน</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.registrationFee)} บาท
                   </dd>
                 </div>
               )}
               {calc.redPlateDeposit > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>
                     ค่ามัดจำป้ายแดง (ได้คืนเมื่อรับป้ายขาว)
                   </dt>
-                  <dd className="font-mono-num font-medium">
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.redPlateDeposit)} บาท
                   </dd>
                 </div>
               )}
               {calc.firstInstallmentDueOnDelivery > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>ค่างวดงวดแรก (วันรับรถ)</dt>
-                  <dd className="font-mono-num font-medium">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ค่างวดงวดแรก (วันรับรถ)</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(calc.firstInstallmentDueOnDelivery)} บาท
                   </dd>
                 </div>
               )}
 
               {calc.customDeliveryItemsParsed.map((item, idx) => (
-                <div key={idx} className="flex justify-between gap-4">
-                  <dt style={{ color: mutedBodyColor }}>
+                <div key={idx} className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>
                     {item.category === 'accessory'
                       ? `ค่าอุปกรณ์ตกแต่ง: ${item.label || `รายการที่ ${idx + 1}`}`
                       : item.label || `ค่าใช้จ่ายอื่น ๆ ${idx + 1}`}
                   </dt>
-                  <dd className="font-mono-num font-medium">
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium">
                     {formatTHB(item.amount)} บาท
                   </dd>
                 </div>
               ))}
 
               {calc.bookingDeposit > 0 && (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-emerald-700 font-medium">หักเงินจอง</dt>
-                  <dd className="font-mono-num font-medium text-emerald-700">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="min-w-0 flex-1 text-emerald-700 font-medium">หักเงินจอง</dt>
+                  <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-medium text-emerald-700">
                     -{formatTHB(calc.bookingDeposit)} บาท
                   </dd>
                 </div>
@@ -847,14 +847,14 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
           </div>
 
           <div
-            className="mt-6 pt-3 border-t flex items-baseline justify-between gap-4"
+            className="mt-6 pt-3 border-t flex items-baseline justify-between gap-3"
             style={{ borderColor: subtleDividerColor }}
           >
-            <span className="font-bold" style={{ fontSize: `${baseFs}px` }}>
+            <span className="font-bold min-w-0 flex-1" style={{ fontSize: `${baseFs}px` }}>
               ยอดชำระวันรับรถสุทธิ
             </span>
             <span
-              className="font-extrabold font-mono-num"
+              className="font-extrabold tabular-nums shrink-0 whitespace-nowrap text-right"
               style={{ fontSize: `${fsLg}px`, color: design.sectionTitleColor }}
             >
               {formatTHB(calc.totalDeliveryCashDue)} บาท
@@ -1013,7 +1013,7 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
             <span className="mx-2 opacity-40">|</span>
             <span>{showroom.showroomName}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
             <span>โทร: {showroom.salesPhone || showroom.phone}</span>
             <span>LINE: {showroom.lineId}</span>
           </div>
