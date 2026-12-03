@@ -10,9 +10,9 @@ import {
   Eye,
   FileImage,
   FileText,
-  FolderOpen,
   ImagePlus,
   MessageSquare,
+  Plus,
   RefreshCw,
   Send,
   Share2,
@@ -20,6 +20,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import { CollapsibleSection } from './CollapsibleSection';
 import {
   DevicePermissionModal,
   DevicePermissionScope,
@@ -156,6 +157,11 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
   const [shareFallbackModal, setShareFallbackModal] = useState<{
     mode: FinanceShareResult;
   } | null>(null);
+  const [showSyncedSummary, setShowSyncedSummary] = useState(false);
+  const [showNotesField, setShowNotesField] = useState(() =>
+    Boolean(selectedSession.state.financeNote?.trim())
+  );
+  const [showFinanceTextPreview, setShowFinanceTextPreview] = useState(false);
 
   const imagesSent =
     stepProgress.sessionId === selectedSession.id && stepProgress.imagesSent;
@@ -520,22 +526,20 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Synced Quote Summary + Missing Fields + Booking Slip Images */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Step 2: Synced Auto-Pulled Vehicle & Loan Summary */}
-          <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                  2. ข้อมูลที่ดึงจากใบเสนอราคาอัตโนมัติ
-                </div>
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
-                  {calc.trim.modelName} · {calc.trim.trimName}
-                </h2>
-              </div>
-              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                ซิงก์ข้อมูลล่าสุด
-              </span>
-            </div>
-
+          {/* Step 2: Synced Auto-Pulled Vehicle & Loan Summary (Collapsible) */}
+          <CollapsibleSection
+            title={`${calc.trim.modelName} · ${calc.trim.trimName}`}
+            subtitle="2. ข้อมูลที่ดึงจากใบเสนอราคาอัตโนมัติ (ซิงก์ล่าสุด)"
+            summary={
+              calc.isCashPurchase
+                ? `ซื้อเงินสด · ราคาสุทธิ ${formatTHB(calc.netCarPrice)} ฿`
+                : `จัด ${formatTHB(calc.financeAmount)} ฿ · ดาวน์ ${downPctLabel}% · ผ่อน ${formatTHB(
+                    calc.monthlyInstallment
+                  )} ฿/ด. (${calc.effectiveInterestRate.toFixed(2)}%)`
+            }
+            isOpen={showSyncedSummary}
+            onToggle={() => setShowSyncedSummary((v) => !v)}
+          >
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -599,13 +603,13 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                 </div>
               </div>
             </div>
-          </section>
+          </CollapsibleSection>
 
           {/* Step 3 & 4: Customer Info, Vehicle Color & Notes (Synced back to Quote) */}
           <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                3–4. ตรวจสอบข้อมูลลูกค้า สีรถ และหมายเหตุเพิ่มเติม
+                3–4. ตรวจสอบข้อมูลลูกค้าและสีรถ
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 ข้อมูลที่กรอกหรือแก้ไขที่นี่จะเชื่อมโยงกับใบเสนอราคานี้โดยอัตโนมัติ
@@ -667,25 +671,34 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                   className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  หมายเหตุเพิ่มเติม (ส่งไฟแนนซ์)
-                </label>
-                <textarea
-                  rows={2}
-                  value={selectedSession.state.financeNote || ''}
-                  placeholder="ระบุเงื่อนไขพิเศษ อาชีพลูกค้า นัดเซ็นเอกสาร หรือรายละเอียดเพิ่มเติม..."
-                  onChange={(e) =>
-                    updateState((prev) => ({
-                      ...prev,
-                      financeNote: e.target.value,
-                    }))
-                  }
-                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
             </div>
+
+            <CollapsibleSection
+              variant="subtle"
+              title="หมายเหตุเพิ่มเติม (ส่งไฟแนนซ์)"
+              summary={
+                selectedSession.state.financeNote?.trim()
+                  ? selectedSession.state.financeNote.trim()
+                  : 'ซ่อนไว้ — แตะ + เพิ่มเติม เพื่อระบุเงื่อนไขพิเศษหรือนัดเซ็นเอกสาร'
+              }
+              isOpen={showNotesField}
+              onToggle={() => setShowNotesField((v) => !v)}
+              actionLabel="เพิ่มเติม"
+              onAction={() => setShowNotesField(true)}
+            >
+              <textarea
+                rows={2}
+                value={selectedSession.state.financeNote || ''}
+                placeholder="ระบุเงื่อนไขพิเศษ อาชีพลูกค้า นัดเซ็นเอกสาร หรือรายละเอียดเพิ่มเติม..."
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    financeNote: e.target.value,
+                  }))
+                }
+                className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+            </CollapsibleSection>
           </section>
 
           {/* Step 5: Booking Slip & Document Attachments (Online Stored + Mobile Ready) */}
@@ -773,10 +786,10 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                     fileInputRef.current?.click()
                   )
                 }
-                className="min-h-[48px] px-3.5 py-3 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-900 dark:text-white border-2 border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="min-h-[48px] px-3.5 py-3 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-900 dark:text-white border-2 border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
               >
-                <FolderOpen className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>เลือกไฟล์ / PDF</span>
+                <Plus className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>เพิ่มเติม (ไฟล์ / PDF)</span>
               </button>
             </div>
 
@@ -946,10 +959,20 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                 </div>
               </div>
 
-              {/* Exact Formatted LINE Message Box */}
-              <pre className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans border border-slate-800 max-h-[380px] overflow-y-auto">
-                {financeLineText}
-              </pre>
+              {/* Collapsible Formatted LINE Message Preview */}
+              <CollapsibleSection
+                variant="subtle"
+                title="ดูตัวอย่างข้อความส่งงานไฟแนนซ์"
+                summary={`คุณ${
+                  selectedSession.state.customerName.trim() || '-'
+                } · ${calc.trim.modelName} · จัด ${formatTHB(calc.financeAmount)} ฿`}
+                isOpen={showFinanceTextPreview}
+                onToggle={() => setShowFinanceTextPreview((v) => !v)}
+              >
+                <pre className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans border border-slate-800 max-h-[340px] overflow-y-auto">
+                  {financeLineText}
+                </pre>
+              </CollapsibleSection>
 
               {/* Send Mode Selector: Together vs Image-First vs Chat/Text-First */}
               <div className="space-y-2 pt-1">

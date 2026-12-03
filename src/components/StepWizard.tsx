@@ -13,6 +13,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import CollapsibleSection from './CollapsibleSection';
 import {
   ALL_BENEFIT_KEYS,
   DOWN_PERCENT_TIERS,
@@ -120,6 +121,26 @@ export const StepWizard: React.FC<StepWizardProps> = ({
   const [firstInstallmentDraft, setFirstInstallmentDraft] = useState<
     string | null
   >(null);
+  const [showModelFilters, setShowModelFilters] = useState<boolean>(false);
+  const [showStep2Vat, setShowStep2Vat] = useState<boolean>(false);
+  const [showStep3Extras, setShowStep3Extras] = useState<boolean>(
+    Boolean(
+      state.enableSpecialInterestDiscount ||
+        state.payFirstInstallmentOnDelivery
+    )
+  );
+  const [showStep4Custom, setShowStep4Custom] = useState<boolean>(
+    (state.customDeliveryItems || []).length > 0
+  );
+  const [showStep5BookingNote, setShowStep5BookingNote] = useState<boolean>(
+    Boolean(
+      state.bookingDetails?.trim() ||
+        state.promotionNote?.trim() ||
+        state.quoteNote?.trim() ||
+        state.anonymousMode
+    )
+  );
+  const [showStep5Benefits, setShowStep5Benefits] = useState<boolean>(false);
 
   const brandFilteredTrims = useMemo(
     () =>
@@ -499,51 +520,70 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </div>
               </div>
 
-              {/* Model Quick-Filter Pills + Auto-Advance Switch */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    เลือกรุ่นรถ (กรองด่วน)
-                  </span>
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={autoAdvanceOnSelect}
-                      onChange={(e) => setAutoAdvanceOnSelect(e.target.checked)}
-                      className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
-                    />
-                    แตะรุ่นย่อยแล้วไปขั้นตอนถัดไปอัตโนมัติ
-                  </label>
-                </div>
+              {/* Model Quick-Filter Pills + Auto-Advance Switch (Collapsible) */}
+              <CollapsibleSection
+                variant="subtle"
+                title="กรองตามรุ่นรถ & การเปลี่ยนขั้นตอนอัตโนมัติ"
+                summary={`${
+                  modelFilter === 'ALL'
+                    ? 'แสดงทุกรุ่น'
+                    : availableModels.find((m) => m.modelId === modelFilter)
+                        ?.modelName || 'กรองรุ่น'
+                } · ${
+                  autoAdvanceOnSelect
+                    ? 'แตะแล้วไปขั้นตอนถัดไปทันที'
+                    : 'เลือกค้างไว้ในหน้านี้'
+                }`}
+                isOpen={showModelFilters}
+                onToggle={setShowModelFilters}
+              >
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      เลือกรุ่นรถ (กรองด่วน)
+                    </span>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={autoAdvanceOnSelect}
+                        onChange={(e) =>
+                          setAutoAdvanceOnSelect(e.target.checked)
+                        }
+                        className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
+                      />
+                      แตะรุ่นย่อยแล้วไปขั้นตอนถัดไปอัตโนมัติ
+                    </label>
+                  </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setModelFilter('ALL')}
-                    className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                      modelFilter === 'ALL'
-                        ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                        : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
-                    }`}
-                  >
-                    ทุกรุ่น
-                  </button>
-                  {availableModels.map((m) => (
+                  <div className="flex flex-wrap gap-1.5">
                     <button
-                      key={m.modelId}
                       type="button"
-                      onClick={() => setModelFilter(m.modelId)}
-                      className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                        modelFilter === m.modelId
+                      onClick={() => setModelFilter('ALL')}
+                      className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                        modelFilter === 'ALL'
                           ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
                           : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
                       }`}
                     >
-                      {m.modelName}
+                      ทุกรุ่น
                     </button>
-                  ))}
+                    {availableModels.map((m) => (
+                      <button
+                        key={m.modelId}
+                        type="button"
+                        onClick={() => setModelFilter(m.modelId)}
+                        className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                          modelFilter === m.modelId
+                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                            : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                        }`}
+                      >
+                        {m.modelName}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </CollapsibleSection>
 
               {/* Model & Trim Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -755,11 +795,17 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </div>
               </div>
 
-              {/* VAT Mode Selector */}
-              <div className="space-y-2.5 pt-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  รูปแบบการคำนวณ VAT 7%
-                </label>
+              {/* VAT Mode Selector (Collapsible Progressive Disclosure) */}
+              <CollapsibleSection
+                variant="subtle"
+                title="รูปแบบการคำนวณ VAT 7% (ตั้งค่าเพิ่มเติม)"
+                summary={
+                  VAT_MODES.find((m) => m.value === calc.vatMode)?.title ||
+                  'ราคารถรวม VAT 7% แล้ว'
+                }
+                isOpen={showStep2Vat}
+                onToggle={setShowStep2Vat}
+              >
                 <div className="space-y-2.5">
                   {VAT_MODES.map((mode) => {
                     const active = calc.vatMode === mode.value;
@@ -768,7 +814,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         key={mode.value}
                         type="button"
                         onClick={() => handleVatModeChange(mode.value)}
-                        className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer ${
+                        className={`w-full min-h-[48px] text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer ${
                           active
                             ? 'bg-slate-950 dark:bg-[#162652] text-white border-amber-400/60 shadow-sm'
                             : 'bg-white dark:bg-slate-900/90 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
@@ -788,14 +834,18 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         <div>
                           <div
                             className={`text-xs sm:text-sm font-bold ${
-                              active ? 'text-amber-300' : 'text-slate-900 dark:text-white'
+                              active
+                                ? 'text-amber-300'
+                                : 'text-slate-900 dark:text-white'
                             }`}
                           >
                             {mode.title}
                           </div>
                           <div
                             className={`text-xs mt-0.5 ${
-                              active ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                              active
+                                ? 'text-slate-300'
+                                : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
                             {mode.desc}
@@ -805,7 +855,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                     );
                   })}
                 </div>
-              </div>
+              </CollapsibleSection>
 
               {/* Real-time Net Price Summary after VAT */}
               <div className="p-4 sm:p-5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/30 space-y-2 text-sm">
@@ -1282,7 +1332,32 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </div>
               </div>
 
-              {/* Paired Finance Adjustments: Special Interest Discount & Early First Installment */}
+              {/* Paired Finance Adjustments (Collapsible Progressive Disclosure) */}
+              <CollapsibleSection
+                variant="subtle"
+                title="ส่วนลดดอกเบี้ยพิเศษ & ชำระงวดแรกวันรับรถ"
+                summary={`${
+                  state.enableSpecialInterestDiscount
+                    ? `ส่วนลดดอกเบี้ยพิเศษ (${calc.rateAfterSpecialDiscount.toFixed(2)}%)`
+                    : 'ไม่มีส่วนลดดอกเบี้ยพิเศษ'
+                } · ${
+                  state.payFirstInstallmentOnDelivery
+                    ? 'ชำระงวดแรกวันรับรถ'
+                    : 'ไม่ชำระงวดแรกล่วงหน้า'
+                }`}
+                isOpen={showStep3Extras}
+                onToggle={setShowStep3Extras}
+                actionLabel="เพิ่มเติม"
+                onAction={() => {
+                  setShowStep3Extras(true);
+                  if (!state.enableSpecialInterestDiscount) {
+                    onUpdateState((p) => ({
+                      ...p,
+                      enableSpecialInterestDiscount: true,
+                    }));
+                  }
+                }}
+              >
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch pt-1">
                 {/* Left: Special Interest Rate Discount (Customizable, Can Hide/Disable, Save & Auto-Remember) */}
                 {(() => {
@@ -1949,6 +2024,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                   </div>
                 </div>
               </div>
+              </CollapsibleSection>
 
               {/* 4-Metric Real-Time Finance Breakdown */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
@@ -2092,22 +2168,33 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </div>
               </div>
 
-              {/* Dynamic Accessories & Other Expenses */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                      ค่าอุปกรณ์ตกแต่งเพิ่มเติม และค่าใช้จ่ายอื่น ๆ
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      เพิ่ม แก้ไข หรือลบรายการค่าใช้จ่ายได้ไม่จำกัด
-                    </p>
-                  </div>
+              {/* Dynamic Accessories & Other Expenses (Collapsible + เพิ่มเติม) */}
+              <CollapsibleSection
+                variant="subtle"
+                title="อุปกรณ์ตกแต่งเพิ่มเติม & ค่าใช้จ่ายอื่น ๆ"
+                summary={
+                  (state.customDeliveryItems || []).length > 0
+                    ? `${(state.customDeliveryItems || []).length} รายการเพิ่มเติม`
+                    : 'ไม่มีรายการเพิ่มเติม — กด + เพิ่มเติม เพื่อเพิ่มอุปกรณ์หรือค่าใช้จ่าย'
+                }
+                isOpen={showStep4Custom}
+                onToggle={setShowStep4Custom}
+                actionLabel="เพิ่มเติม"
+                onAction={() => {
+                  addDeliveryItem('accessory');
+                  setShowStep4Custom(true);
+                }}
+              >
+              <div className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    เพิ่ม แก้ไข หรือลบรายการค่าใช้จ่ายได้ไม่จำกัด
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => addDeliveryItem('accessory')}
-                      className="px-3 py-1.5 text-xs font-semibold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 border border-transparent dark:border-amber-400/35 rounded-xl inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 border border-transparent dark:border-amber-400/35 rounded-xl inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       เพิ่มอุปกรณ์ตกแต่ง
@@ -2115,7 +2202,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                     <button
                       type="button"
                       onClick={() => addDeliveryItem('other')}
-                      className="px-3 py-1.5 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       เพิ่มค่าใช้จ่ายอื่น ๆ
@@ -2133,7 +2220,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                   {(state.customDeliveryItems || []).map((item, idx) => (
                     <div
                       key={item.id}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800"
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800"
                     >
                       <div className="sm:col-span-3">
                         <select
@@ -2143,7 +2230,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                               category: e.target.value as 'accessory' | 'other',
                             })
                           }
-                          className="w-full px-2.5 py-2 text-xs font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="w-full min-h-[40px] px-2.5 py-2 text-xs font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
                         >
                           <option value="accessory">อุปกรณ์ตกแต่ง</option>
                           <option value="other">ค่าใช้จ่ายอื่น ๆ</option>
@@ -2161,7 +2248,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                           onChange={(e) =>
                             updateDeliveryItem(item.id, { label: e.target.value })
                           }
-                          className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="w-full min-h-[40px] px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
                         />
                       </div>
                       <div className="sm:col-span-3">
@@ -2174,14 +2261,14 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                           onChange={(e) =>
                             updateDeliveryItem(item.id, { amount: e.target.value })
                           }
-                          className="w-full px-3 py-2 text-sm font-bold font-mono-num text-right bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="w-full min-h-[40px] px-3 py-2 text-sm font-bold font-mono-num text-right bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
                         />
                       </div>
                       <div className="sm:col-span-1 flex justify-end">
                         <button
                           type="button"
                           onClick={() => removeDeliveryItem(item.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                          className="min-w-[40px] min-h-[40px] p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center justify-center cursor-pointer"
                           aria-label="ลบรายการค่าใช้จ่าย"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2191,6 +2278,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                   ))}
                 </div>
               </div>
+              </CollapsibleSection>
 
               {/* Delivery Day Live Breakdown */}
               <div className="p-4 sm:p-5 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 space-y-2 text-sm">
@@ -2302,7 +2390,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 </p>
               </div>
 
-              {/* Customer & Booking Details */}
+              {/* Customer Info (Always Visible) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -2315,7 +2403,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                     onChange={(e) =>
                       onUpdateState((p) => ({ ...p, customerName: e.target.value }))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
                 <div>
@@ -2329,49 +2417,19 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                     onChange={(e) =>
                       onUpdateState((p) => ({ ...p, customerPhone: e.target.value }))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    รายละเอียดการจอง (กำหนดส่งมอบ / เลขที่จอง / เงื่อนไขพิเศษ)
-                  </label>
-                  <input
-                    type="text"
-                    value={state.bookingDetails}
-                    placeholder="เช่น จองรับรถเดือนนี้ / รอไฟแนนซ์อนุมัติ 3 วันทำการ"
-                    onChange={(e) =>
-                      onUpdateState((p) => ({
-                        ...p,
-                        bookingDetails: e.target.value,
-                      }))
-                    }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
               </div>
 
-              {/* Promotion & Freebies */}
+              {/* Freebies Selection (Core Visible Section) */}
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    รายละเอียดโปรโมชั่นประจำรุ่นรถยนต์
-                  </label>
-                  <input
-                    type="text"
-                    value={state.promotionNote}
-                    placeholder="เช่น แคมเปญดอกเบี้ยพิเศษ + ฟรีประกันภัยชั้น 1 + วอลล์ชาร์จ"
-                    onChange={(e) =>
-                      onUpdateState((p) => ({ ...p, promotionNote: e.target.value }))
-                    }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                    รายการของแถม
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      รายการของแถม (เลือกแล้ว {state.selectedFreebieIds.length} รายการ)
+                    </label>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {settings.freebiePresets.map((freebie) => {
                       const checked = state.selectedFreebieIds.includes(freebie.id);
@@ -2380,7 +2438,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                           key={freebie.id}
                           type="button"
                           onClick={() => toggleFreebie(freebie.id)}
-                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                          className={`min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
                             checked
                               ? 'bg-gradient-to-r from-slate-950 to-slate-800 dark:from-[#162652] dark:to-[#1e336b] text-white border-amber-400/50 shadow-xs'
                               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
@@ -2416,24 +2474,35 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         customFreebieNote: e.target.value,
                       }))
                     }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
               </div>
 
-              {/* Editable & Selectable Insurance, Warranty, Charger & Benefits */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+              {/* Collapsible Benefits Override Section */}
+              <CollapsibleSection
+                variant="subtle"
+                title="สิทธิประโยชน์ประจำรุ่น (ประกันภัย / รับประกัน / ชาร์จเจอร์)"
+                subtitle="แสดงหรือปรับแก้ไขสิทธิประโยชน์ที่ลูกค้าได้รับ"
+                summary={`เลือกแสดงในใบเสนอราคาแล้ว ${calc.enabledBenefitTexts.length} รายการ`}
+                icon={<Edit3 className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+                isOpen={showStep5Benefits}
+                onToggle={setShowStep5Benefits}
+                actionLabel="เพิ่มเติม"
+                onAction={() => {
+                  updateBenefitField('extraItems', [
+                    ...calc.activeBenefits.extraItems,
+                    '',
+                  ]);
+                  setShowStep5Benefits(true);
+                }}
+              >
+              <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-950 dark:text-white flex items-center gap-1.5">
-                      <Edit3 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      เลือกและแก้ไขสิทธิประโยชน์ที่ลูกค้าได้รับ
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      ติ๊กเลือกสิทธิประโยชน์ที่ต้องการมอบให้ลูกค้ารายนี้ (เลือกแล้ว{' '}
-                      {calc.enabledBenefitTexts.length} รายการ)
-                    </p>
-                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    ติ๊กเลือกสิทธิประโยชน์ที่ต้องการมอบให้ลูกค้ารายนี้ (เลือกแล้ว{' '}
+                    {calc.enabledBenefitTexts.length} รายการ)
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -2607,118 +2676,171 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                   })}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    หมายเหตุท้ายใบเสนอราคา
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={state.quoteNote}
-                    placeholder="ระบุหมายเหตุเพิ่มเติมสำหรับลูกค้า..."
-                    onChange={(e) =>
-                      onUpdateState((p) => ({ ...p, quoteNote: e.target.value }))
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
                 </div>
+              </CollapsibleSection>
 
-                {/* Anonymous Quote-Only Mode Toggle */}
-                <div className="pt-2 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateState((p) => ({
-                        ...p,
-                        anonymousMode: !p.anonymousMode,
-                      }))
-                    }
-                    className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      state.anonymousMode
-                        ? 'bg-slate-950 dark:bg-[#162652] text-white border-amber-400/60 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-400'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                          state.anonymousMode
-                            ? 'btn-gold-copper text-slate-950'
-                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        <EyeOff className="w-4 h-4" />
-                      </span>
-                      <div>
-                        <div
-                          className={`text-xs sm:text-sm font-bold ${
-                            state.anonymousMode
-                              ? 'text-amber-300'
-                              : 'text-slate-900 dark:text-white'
-                          }`}
-                        >
-                          โหมดไม่ระบุตัวตน (ใบเสนอราคาอย่างเดียว)
-                        </div>
-                        <div
-                          className={`text-xs mt-0.5 ${
-                            state.anonymousMode
-                              ? 'text-slate-300'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          ซ่อนโลโก้ ชื่อโชว์รูม และข้อมูลติดต่อเซลส์ทั้งในใบเสนอราคาและข้อความ LINE
-                        </div>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-xs font-bold whitespace-nowrap ${
+              {/* Collapsible Booking Details, Promotion Note, Quote Note & Anonymous Mode */}
+              <CollapsibleSection
+                variant="subtle"
+                title="รายละเอียดการจอง โปรโมชั่น หมายเหตุ & ไม่ระบุตัวตน"
+                summary={`${
+                  state.anonymousMode ? 'โหมดไม่ระบุตัวตน: เปิด' : 'โหมดปกติ (แสดงข้อมูลโชว์รูม)'
+                }${state.bookingDetails?.trim() ? ' · มีข้อมูลการจอง' : ''}${
+                  state.quoteNote?.trim() ? ' · มีหมายเหตุ' : ''
+                }`}
+                isOpen={showStep5BookingNote}
+                onToggle={setShowStep5BookingNote}
+              >
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      รายละเอียดการจอง (กำหนดส่งมอบ / เลขที่จอง / เงื่อนไขพิเศษ)
+                    </label>
+                    <input
+                      type="text"
+                      value={state.bookingDetails}
+                      placeholder="เช่น จองรับรถเดือนนี้ / รอไฟแนนซ์อนุมัติ 3 วันทำการ"
+                      onChange={(e) =>
+                        onUpdateState((p) => ({
+                          ...p,
+                          bookingDetails: e.target.value,
+                        }))
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      รายละเอียดโปรโมชั่นประจำรุ่นรถยนต์
+                    </label>
+                    <input
+                      type="text"
+                      value={state.promotionNote}
+                      placeholder="เช่น แคมเปญดอกเบี้ยพิเศษ + ฟรีประกันภัยชั้น 1 + วอลล์ชาร์จ"
+                      onChange={(e) =>
+                        onUpdateState((p) => ({
+                          ...p,
+                          promotionNote: e.target.value,
+                        }))
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      หมายเหตุท้ายใบเสนอราคา
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={state.quoteNote}
+                      placeholder="ระบุหมายเหตุเพิ่มเติมสำหรับลูกค้า..."
+                      onChange={(e) =>
+                        onUpdateState((p) => ({ ...p, quoteNote: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+
+                  {/* Anonymous Quote-Only Mode Toggle */}
+                  <div className="pt-1 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateState((p) => ({
+                          ...p,
+                          anonymousMode: !p.anonymousMode,
+                        }))
+                      }
+                      className={`w-full min-h-[48px] flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                         state.anonymousMode
-                          ? 'text-emerald-400'
-                          : 'text-slate-500 dark:text-slate-400'
+                          ? 'bg-slate-950 dark:bg-[#162652] text-white border-amber-400/60 shadow-sm'
+                          : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-400'
                       }`}
                     >
-                      {state.anonymousMode ? 'เปิดใช้งาน' : 'ปิดอยู่'}
-                    </span>
-                  </button>
-
-                  {onSaveAnonymousModePermanent && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
-                      <span className="text-xs text-slate-600 dark:text-slate-400">
-                        {Boolean(settings.defaultAnonymousMode) ===
-                        Boolean(state.anonymousMode)
-                          ? 'บันทึกสถานะโหมดไม่ระบุตัวตนนี้ไว้เป็นค่าถาวรแล้ว (ใช้ตลอดทุกใบ)'
-                          : 'กดบันทึกเพื่อให้สถานะนี้เปิด/ปิดค้างไว้ตลอด ไม่ต้องตั้งค่าใหม่ทุกครั้ง'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSaveAnonymousModePermanent(
-                            Boolean(state.anonymousMode)
-                          )
-                        }
-                        className={`min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                          Boolean(settings.defaultAnonymousMode) ===
-                          Boolean(state.anonymousMode)
-                            ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
-                            : 'btn-gold-copper shadow-sm'
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            state.anonymousMode
+                              ? 'btn-gold-copper text-slate-950'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <EyeOff className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div
+                            className={`text-xs sm:text-sm font-bold ${
+                              state.anonymousMode
+                                ? 'text-amber-300'
+                                : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            โหมดไม่ระบุตัวตน (ใบเสนอราคาอย่างเดียว)
+                          </div>
+                          <div
+                            className={`text-xs mt-0.5 ${
+                              state.anonymousMode
+                                ? 'text-slate-300'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            ซ่อนโลโก้ ชื่อโชว์รูม และข้อมูลติดต่อเซลส์ทั้งในใบเสนอราคาและข้อความ LINE
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-bold whitespace-nowrap ${
+                          state.anonymousMode
+                            ? 'text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
-                        {Boolean(settings.defaultAnonymousMode) ===
-                        Boolean(state.anonymousMode) ? (
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <Save className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>
+                        {state.anonymousMode ? 'เปิดใช้งาน' : 'ปิดอยู่'}
+                      </span>
+                    </button>
+
+                    {onSaveAnonymousModePermanent && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+                        <span className="text-xs text-slate-600 dark:text-slate-400">
                           {Boolean(settings.defaultAnonymousMode) ===
                           Boolean(state.anonymousMode)
-                            ? 'บันทึกจำค่าตลอดแล้ว'
-                            : 'บันทึกให้อยู่ตลอด'}
+                            ? 'บันทึกสถานะโหมดไม่ระบุตัวตนนี้ไว้เป็นค่าถาวรแล้ว (ใช้ตลอดทุกใบ)'
+                            : 'กดบันทึกเพื่อให้สถานะนี้เปิด/ปิดค้างไว้ตลอด ไม่ต้องตั้งค่าใหม่ทุกครั้ง'}
                         </span>
-                      </button>
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSaveAnonymousModePermanent(
+                              Boolean(state.anonymousMode)
+                            )
+                          }
+                          className={`min-h-[40px] px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                            Boolean(settings.defaultAnonymousMode) ===
+                            Boolean(state.anonymousMode)
+                              ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                              : 'btn-gold-copper shadow-sm'
+                          }`}
+                        >
+                          {Boolean(settings.defaultAnonymousMode) ===
+                          Boolean(state.anonymousMode) ? (
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {Boolean(settings.defaultAnonymousMode) ===
+                            Boolean(state.anonymousMode)
+                              ? 'บันทึกจำค่าตลอดแล้ว'
+                              : 'บันทึกให้อยู่ตลอด'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </CollapsibleSection>
             </section>
           )}
 

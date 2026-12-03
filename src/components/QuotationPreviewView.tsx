@@ -51,6 +51,7 @@ import {
 import { QuotationSheet } from './QuotationSheet';
 import { BenefitsSummarySheet } from './BenefitsSummarySheet';
 import { MobileQuotationPreviewModal } from './MobileQuotationPreviewModal';
+import CollapsibleSection from './CollapsibleSection';
 
 export type QuotationPreviewMode = 'single' | 'summary' | 'compare' | 'history';
 export type QuotationExportVariant = 'full' | 'summary';
@@ -190,6 +191,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   }, [quoteSessions]);
 
   const [showTextPreview, setShowTextPreview] = useState(false);
+  const [showAdvancedControls, setShowAdvancedControls] = useState(false);
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [imageFormat, setImageFormat] = useState<ExportImageFormat>('png');
   const [internalPreviewMode, setInternalPreviewMode] =
@@ -391,7 +393,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewMode('single')}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                     previewMode === 'single'
                       ? 'bg-gradient-to-r from-slate-950 to-slate-800 dark:from-[#162652] dark:to-[#1e336b] text-amber-300 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
@@ -403,7 +405,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewMode('summary')}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                     previewMode === 'summary'
                       ? 'bg-gradient-to-r from-emerald-700 to-emerald-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
@@ -418,7 +420,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     selectLatestTwo();
                     setPreviewMode('compare');
                   }}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                     previewMode === 'compare'
                       ? 'bg-gradient-to-r from-slate-950 to-slate-800 dark:from-[#162652] dark:to-[#1e336b] text-amber-300 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
@@ -430,70 +432,33 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewMode('history')}
-                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                     previewMode === 'history'
                       ? 'bg-gradient-to-r from-slate-950 to-slate-800 dark:from-[#162652] dark:to-[#1e336b] text-amber-300 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <History className="w-3.5 h-3.5" />
-                  ประวัติที่บันทึก ({quoteSessions.length})
+                  ประวัติ ({quoteSessions.length})
                 </button>
               </div>
 
-              {(previewMode === 'single' || previewMode === 'summary') && (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={isAnonymous}
-                    onClick={onToggleAnonymousMode}
-                    className={`min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
-                      isAnonymous
-                        ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-sm'
-                        : 'bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
-                    }`}
-                  >
-                    {isAnonymous ? (
-                      <EyeOff className="w-3.5 h-3.5 text-amber-300" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                    {isAnonymous
-                      ? 'โหมดไม่ระบุตัวตน: เปิด'
-                      : 'โหมดไม่ระบุตัวตน: ปิด'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onSaveAnonymousModePermanent(isAnonymous)}
-                    className={`min-h-[42px] px-3 py-2 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
-                      Boolean(settings.defaultAnonymousMode) === isAnonymous
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                        : 'btn-gold-copper border-amber-400 shadow-sm'
-                    }`}
-                    title="บันทึกสถานะโหมดไม่ระบุตัวตนนี้ไว้ใช้ถาวรทุกครั้ง"
-                  >
-                    {Boolean(settings.defaultAnonymousMode) === isAnonymous ? (
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>
-                      {Boolean(settings.defaultAnonymousMode) === isAnonymous
-                        ? 'บันทึกจำค่าตลอดแล้ว'
-                        : 'บันทึกให้อยู่ตลอด'}
-                    </span>
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={onCreateNewQuote}
+                className="min-h-[42px] px-3.5 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                สร้างใบใหม่
+              </button>
 
               <button
                 type="button"
                 onClick={() => onJumpToStep(5)}
-                className="min-h-[42px] px-4 py-2 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="min-h-[42px] px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                ย้อนกลับไปแก้ไข
+                แก้ไข
               </button>
             </div>
           </div>
@@ -505,353 +470,375 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               activeVariant === 'summary' ? summaryLineShareText : lineShareText;
             const activeLineUrl =
               activeVariant === 'summary' ? summaryLineShareUrl : lineShareUrl;
+            const detailLabel =
+              detailMode === 'compact'
+                ? 'กระชับ'
+                : detailMode === 'full'
+                ? 'ทั้งหมด'
+                : 'มาตรฐาน';
+            const fontLabel =
+              fontSizeMode === 'auto'
+                ? 'ฟอนต์ Auto'
+                : fontSizeMode === 'medium'
+                ? 'ฟอนต์กลาง'
+                : fontSizeMode === 'large'
+                ? 'ฟอนต์ใหญ่'
+                : 'ฟอนต์ใหญ่มาก';
+
             return (
               <>
-              {/* Quick Jump to Any Step + Design & LINE Optimization Controls */}
+              {/* Primary 1-Tap Action Strip (Save & Share to LINE) */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    แก้ไขข้อมูลรายขั้นตอน หรือปรับขนาดสำหรับส่ง LINE ได้ทันที
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => onShareImage(activeVariant)}
+                    className="min-h-[46px] px-3 py-2 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
+                  >
+                    <Share2 className="w-4 h-4 shrink-0" />
+                    <span>ส่งรูปเข้า LINE</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => onExportImage(imageFormat, activeVariant)}
+                    className="btn-gold-copper min-h-[46px] px-3 py-2 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isExporting
+                        ? 'กำลังสร้าง...'
+                        : `บันทึกรูป (${imageFormat.toUpperCase()})`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => onExportPdf(activeVariant)}
+                    className="btn-midnight min-h-[46px] px-3 py-2 text-xs font-semibold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-transparent dark:border-slate-700 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>บันทึก PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobilePreviewOpen(true)}
+                    className="min-h-[46px] px-3 py-2 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Smartphone className="w-4 h-4 shrink-0" />
+                    <span>ตัวอย่างมือถือ</span>
+                  </button>
+
+                  <a
+                    href={activeLineUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[46px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#06C755] shrink-0" />
+                    <span>ส่งข้อความ LINE</span>
+                  </a>
+
+                  {onlineShareUrl ? (
                     <button
                       type="button"
-                      onClick={() => setMobilePreviewOpen(true)}
-                      className="min-h-[40px] px-3.5 py-1.5 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl inline-flex items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => onCopyOnlineLink(onlineShareUrl)}
+                      className="min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
-                      <Smartphone className="w-3.5 h-3.5" />
-                      ดูตัวอย่างบนมือถือ (LINE Preview)
+                      <Copy className="w-3.5 h-3.5 shrink-0" />
+                      <span>คัดลอกลิงก์เว็บ</span>
                     </button>
+                  ) : (
                     <button
                       type="button"
-                      onClick={onOpenDesignSettings}
-                      className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 border border-transparent dark:border-amber-400/40 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                      disabled={isCreatingOnlineLink}
+                      onClick={() => void onCreateOnlineLink(activeVariant)}
+                      className="min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
-                      <Palette className="w-3.5 h-3.5" />
-                      ปรับแต่งสี / โลโก้ / ฟอนต์
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {STEP_EDIT_LINKS.map((item) => (
-                    <button
-                      key={item.step}
-                      type="button"
-                      onClick={() => onJumpToStep(item.step)}
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-[#162652] text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* LINE Optimization Controls: Detail Mode, Auto Font Size, Auto Page Split */}
-                {activeVariant === 'full' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 pt-2">
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                        ระดับรายละเอียด (Detail Mode)
-                      </div>
-                      <div className="grid grid-cols-3 gap-1">
-                        {[
-                          { value: 'compact' as const, label: 'กระชับ' },
-                          { value: 'standard' as const, label: 'มาตรฐาน' },
-                          { value: 'full' as const, label: 'ทั้งหมด' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => onChangeDetailMode(opt.value)}
-                            className={`min-h-[36px] px-2 py-1 text-xs font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
-                              detailMode === opt.value
-                                ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
-                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                        ขนาดตัวอักษรมือถือ (Font Size)
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {[
-                          { value: 'auto' as const, label: 'Auto' },
-                          { value: 'medium' as const, label: 'กลาง' },
-                          { value: 'large' as const, label: 'ใหญ่' },
-                          { value: 'xlarge' as const, label: 'ใหญ่มาก' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => onChangeFontSizeMode(opt.value)}
-                            className={`min-h-[36px] px-1.5 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
-                              fontSizeMode === opt.value
-                                ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
-                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                        การจัดหน้าอัตโนมัติ (Auto Layout)
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onChangeAutoSplitPages(true)}
-                          className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
-                            autoSplitPages
-                              ? 'bg-emerald-700 text-white border-emerald-500 shadow-xs'
-                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          แบ่งหน้าพอดีจอมือถือ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeAutoSplitPages(false)}
-                          className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
-                            !autoSplitPages
-                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
-                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          ภาพเดียวยาว
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 2-Mode LINE Share, Online Link & Export Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                {/* Mode 1: LINE Text + Online Link */}
-                <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-lg bg-[#06C755] text-white inline-flex items-center justify-center shrink-0">
-                        <MessageSquare className="w-4 h-4" />
-                      </span>
-                      <div>
-                        <div className="text-xs font-bold text-slate-950 dark:text-white">
-                          โหมดที่ 1: ส่งเป็นข้อความทาง LINE + ลิงก์ออนไลน์
-                        </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                          {activeVariant === 'summary'
-                            ? 'ข้อความเฉพาะรุ่นรถ ราคา ส่วนลด และรายการของแถมเบื้องต้น'
-                            : 'ปรับเนื้อหาตามระดับรายละเอียดที่เลือก พร้อมลิงก์ดูบนเว็บ'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Online Link Toggle & Quick Generator */}
-                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-emerald-200/80 dark:border-emerald-800/50 flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={includeOnlineLinkInShare}
-                        onChange={(e) => onToggleIncludeOnlineLink(e.target.checked)}
-                        className="w-4 h-4 accent-[#06C755] rounded"
-                      />
-                      <span>แนบลิงก์ใบเสนอราคาออนไลน์ในแชท</span>
-                    </label>
-
-                    <div className="flex items-center gap-1.5">
-                      {onlineShareUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => onCopyOnlineLink(onlineShareUrl)}
-                          className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                        >
-                          <Copy className="w-3 h-3" />
-                          คัดลอกลิงก์
-                        </button>
+                      {isCreatingOnlineLink ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                       ) : (
+                        <Link2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>สร้างลิงก์ออนไลน์</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Collapsible Secondary Tools: Step Jump, Detail/Font/Layout, Anonymous, LINE Text & Print */}
+                <CollapsibleSection
+                  variant="subtle"
+                  title="ตั้งค่าเพิ่มเติม (แก้ไขรายขั้น · ขนาด/ฟอนต์ LINE · ไม่ระบุตัวตน · ข้อความ)"
+                  summary={`${
+                    activeVariant === 'full'
+                      ? `${detailLabel} · ${fontLabel} · ${
+                          autoSplitPages ? 'แบ่งหน้ามือถือ' : 'ภาพเดียวยาว'
+                        }`
+                      : 'สรุปราคา & ของแถม'
+                  } · ${isAnonymous ? 'ไม่ระบุตัวตน' : 'แสดงโชว์รูม'} · ไฟล์ ${imageFormat.toUpperCase()}`}
+                  isOpen={showAdvancedControls}
+                  onToggle={setShowAdvancedControls}
+                >
+                  <div className="space-y-4">
+                    {/* Quick Jump Steps + Design Settings + Print */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                          <Edit3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          แก้ไขอัปเดตข้อมูลรายขั้นตอน
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={onOpenDesignSettings}
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            <Palette className="w-3.5 h-3.5" />
+                            สี / โลโก้ / ฟอนต์
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onPrintQuotation}
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
+                            พิมพ์ / PRINT
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenGalleryGuide(activeVariant)}
+                            className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            วิธีอนุญาตบันทึกรูป
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {STEP_EDIT_LINKS.map((item) => (
+                          <button
+                            key={item.step}
+                            type="button"
+                            onClick={() => onJumpToStep(item.step)}
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-white hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-[#162652] text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Anonymous Mode & Export File Format */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          disabled={isCreatingOnlineLink}
-                          onClick={() => void onCreateOnlineLink(activeVariant)}
-                          className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          aria-pressed={isAnonymous}
+                          onClick={onToggleAnonymousMode}
+                          className={`min-h-[40px] px-3.5 py-1.5 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+                            isAnonymous
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-sm'
+                              : 'bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                          }`}
                         >
-                          {isCreatingOnlineLink ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
+                          {isAnonymous ? (
+                            <EyeOff className="w-3.5 h-3.5 text-amber-300" />
                           ) : (
-                            <Link2 className="w-3 h-3" />
+                            <Eye className="w-3.5 h-3.5" />
                           )}
-                          สร้างลิงก์ออนไลน์
+                          {isAnonymous
+                            ? 'โหมดไม่ระบุตัวตน: เปิด'
+                            : 'โหมดไม่ระบุตัวตน: ปิด'}
                         </button>
-                      )}
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                    <a
-                      href={activeLineUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-gradient-to-r from-[#06C755] to-[#049e42] hover:from-[#07d65c] hover:to-[#05b84d] text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm transition-all"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      ส่งข้อความเข้า LINE
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => onCopyText(activeVariant)}
-                      className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      คัดลอกข้อความ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowTextPreview((v) => !v)}
-                      className="col-span-2 sm:col-auto min-h-[40px] px-2.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:underline inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      {showTextPreview ? (
-                        <>
-                          ซ่อนข้อความ <ChevronUp className="w-3.5 h-3.5" />
-                        </>
-                      ) : (
-                        <>
-                          ดูตัวอย่างข้อความ <ChevronDown className="w-3.5 h-3.5" />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
+                        <button
+                          type="button"
+                          onClick={() => onSaveAnonymousModePermanent(isAnonymous)}
+                          className={`min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all ${
+                            Boolean(settings.defaultAnonymousMode) === isAnonymous
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                              : 'btn-gold-copper border-amber-400 shadow-sm'
+                          }`}
+                        >
+                          {Boolean(settings.defaultAnonymousMode) === isAnonymous ? (
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {Boolean(settings.defaultAnonymousMode) === isAnonymous
+                              ? 'บันทึกจำค่าตลอดแล้ว'
+                              : 'บันทึกให้อยู่ตลอด'}
+                          </span>
+                        </button>
+                      </div>
 
-                {/* Mode 2: Gallery Image Save (PNG/JPG), LINE Share, PDF & Print */}
-                <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-slate-900/80 border border-amber-200 dark:border-slate-700 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-lg btn-gold-copper text-slate-950 inline-flex items-center justify-center shrink-0">
-                        <ImageIcon className="w-4 h-4" />
-                      </span>
-                      <div>
-                        <div className="text-xs font-bold text-slate-950 dark:text-white">
-                          โหมดที่ 2: บันทึกรูป PNG / PDF ส่งเข้า LINE
-                        </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                          ภาพแนวตั้ง 1080px อ่านชัดบน iPhone &amp; Android พร้อม PDF
+                      <div className="inline-flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                          ไฟล์รูป:
+                        </span>
+                        <div className="inline-flex items-center p-0.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700">
+                          {(['png', 'jpg'] as ExportImageFormat[]).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              onClick={() => setImageFormat(fmt)}
+                              className={`min-h-[34px] px-3 py-1 text-xs font-extrabold rounded-md uppercase transition-all cursor-pointer ${
+                                imageFormat === fmt
+                                  ? 'bg-slate-950 dark:bg-[#162652] text-amber-300'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            >
+                              {fmt}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>
 
-                    {/* PNG / JPG Format Toggle */}
-                    <div className="inline-flex items-center p-0.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700">
-                      {(['png', 'jpg'] as ExportImageFormat[]).map((fmt) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => setImageFormat(fmt)}
-                          className={`min-h-[30px] px-2.5 py-1 text-[11px] font-extrabold rounded-md uppercase transition-all cursor-pointer ${
-                            imageFormat === fmt
-                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          {fmt}
-                        </button>
-                      ))}
+                    {/* LINE Optimization Controls: Detail Mode, Auto Font Size, Auto Page Split */}
+                    {activeVariant === 'full' && (
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            ระดับรายละเอียด (Detail Mode)
+                          </div>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[
+                              { value: 'compact' as const, label: 'กระชับ' },
+                              { value: 'standard' as const, label: 'มาตรฐาน' },
+                              { value: 'full' as const, label: 'ทั้งหมด' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => onChangeDetailMode(opt.value)}
+                                className={`min-h-[36px] px-2 py-1 text-xs font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                                  detailMode === opt.value
+                                    ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            ขนาดตัวอักษรมือถือ (Font Size)
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {[
+                              { value: 'auto' as const, label: 'Auto' },
+                              { value: 'medium' as const, label: 'กลาง' },
+                              { value: 'large' as const, label: 'ใหญ่' },
+                              { value: 'xlarge' as const, label: 'ใหญ่มาก' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => onChangeFontSizeMode(opt.value)}
+                                className={`min-h-[36px] px-1.5 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                                  fontSizeMode === opt.value
+                                    ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            การจัดหน้าอัตโนมัติ (Auto Layout)
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onChangeAutoSplitPages(true)}
+                              className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                                autoSplitPages
+                                  ? 'bg-emerald-700 text-white border-emerald-500 shadow-xs'
+                                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              แบ่งหน้าพอดีจอมือถือ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onChangeAutoSplitPages(false)}
+                              className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                                !autoSplitPages
+                                  ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              ภาพเดียวยาว
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* LINE Text Share & Online Link Settings */}
+                    <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={includeOnlineLinkInShare}
+                            onChange={(e) => onToggleIncludeOnlineLink(e.target.checked)}
+                            className="w-4 h-4 accent-[#06C755] rounded"
+                          />
+                          <span>แนบลิงก์ใบเสนอราคาออนไลน์ในข้อความ LINE</span>
+                        </label>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onCopyText(activeVariant)}
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            คัดลอกข้อความ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowTextPreview((v) => !v)}
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white/80 dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            {showTextPreview ? (
+                              <>
+                                ซ่อนข้อความ <ChevronUp className="w-3.5 h-3.5" />
+                              </>
+                            ) : (
+                              <>
+                                ดูตัวอย่างข้อความ <ChevronDown className="w-3.5 h-3.5" />
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {showTextPreview && (
+                        <pre className="p-3.5 rounded-xl bg-slate-950 text-slate-100 text-xs leading-relaxed whitespace-pre-wrap font-sans border border-slate-800 max-h-72 overflow-y-auto">
+                          {activeLineText}
+                        </pre>
+                      )}
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isExporting}
-                      onClick={() => onShareImage(activeVariant)}
-                      className="min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
-                    >
-                      <Share2 className="w-4 h-4 shrink-0" />
-                      <span>ส่งรูปเข้า LINE</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isExporting}
-                      onClick={() => onExportImage(imageFormat, activeVariant)}
-                      className="btn-gold-copper min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>
-                        {isExporting
-                          ? 'กำลังสร้างรูป...'
-                          : `บันทึกรูป (${imageFormat.toUpperCase()})`}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isExporting}
-                      onClick={() => onExportPdf(activeVariant)}
-                      className="btn-midnight min-h-[46px] px-3.5 py-2.5 text-xs font-semibold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-transparent dark:border-slate-700 cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4 text-amber-300 shrink-0" />
-                      <span>บันทึก PDF</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onPrintQuotation}
-                      className="min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white border-2 border-slate-300 dark:border-slate-600 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Printer className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
-                      <span>พิมพ์ / PRINT</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      ฟอนต์ {settings.quotationDesign?.fontFamily || 'Noto Sans Thai'} · แบ่งหน้าอัตโนมัติ
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenGalleryGuide(activeVariant)}
-                      className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5" />
-                      วิธีอนุญาตบันทึกรูป
-                    </button>
-                  </div>
-                </div>
+                </CollapsibleSection>
               </div>
-
-              {/* Expandable LINE Text Message Preview */}
-              {showTextPreview && (
-                <div className="pt-2">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      ตัวอย่างข้อความสำหรับส่งลูกค้าทาง LINE
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onCopyText(activeVariant)}
-                      className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Copy className="w-3 h-3" />
-                      คัดลอกทั้งหมด
-                    </button>
-                  </div>
-                  <pre className="p-4 rounded-xl bg-slate-950 text-slate-100 text-xs leading-relaxed whitespace-pre-wrap font-sans border border-slate-800 max-h-80 overflow-y-auto">
-                    {activeLineText}
-                  </pre>
-                </div>
-              )}
 
               <MobileQuotationPreviewModal
                 isOpen={mobilePreviewOpen}

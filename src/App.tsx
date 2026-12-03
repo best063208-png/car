@@ -1461,7 +1461,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleCreateNewQuote}
-              className="btn-gold-copper min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-gold-copper min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ใบเสนอราคาใหม่</span>
@@ -1644,7 +1644,7 @@ export default function App() {
                   className={`w-full min-h-[48px] px-3 py-2 rounded-xl text-left flex items-start gap-2.5 transition-all cursor-pointer ${
                     isActive
                       ? 'btn-gold-copper shadow-sm'
-                      : 'text-slate-200 hover:bg-white/8'
+                      : 'text-slate-200 hover:bg-white/10'
                   }`}
                 >
                   <Icon
@@ -1677,7 +1677,7 @@ export default function App() {
               className={`w-full min-h-[48px] px-3 py-2 rounded-xl text-left flex items-start gap-2.5 transition-all cursor-pointer ${
                 activeView === 'settings'
                   ? 'btn-gold-copper shadow-sm'
-                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
               <SettingsIcon

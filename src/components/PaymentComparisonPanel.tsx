@@ -17,6 +17,7 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react';
+import CollapsibleSection from './CollapsibleSection';
 import {
   CalculatedComparisonPlan,
   CalculatedQuote,
@@ -383,6 +384,8 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
   >(() => loadSavedComparisons());
   const [showImagePreview, setShowImagePreview] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showPresetsAndTable, setShowPresetsAndTable] = useState(false);
+  const [showCustomerAndEditor, setShowCustomerAndEditor] = useState(false);
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [customLineMessage, setCustomLineMessage] = useState<string>('');
@@ -874,9 +877,9 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
           </div>
         </div>
 
-        {/* Row 1: Vehicle Model + Estimate/Actual Basis + Quick Presets */}
+        {/* Row 1: Vehicle Model + Estimate/Actual Basis */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-5 space-y-1.5">
+          <div className="lg:col-span-7 space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
               รุ่นรถและราคาที่ใช้เปรียบเทียบ (ดึงจากขั้นตอนที่ 1–2 อัตโนมัติ)
             </label>
@@ -903,7 +906,7 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-4 space-y-1.5">
+          <div className="lg:col-span-5 space-y-1.5">
             <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
               ระบุสถานะตัวเลขที่แจ้งลูกค้า
             </div>
@@ -914,7 +917,7 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
                   setPriceBasis('estimate');
                   setIsMessageEdited(false);
                 }}
-                className={`min-h-[42px] px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
                   priceBasis === 'estimate'
                     ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -928,35 +931,13 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
                   setPriceBasis('actual');
                   setIsMessageEdited(false);
                 }}
-                className={`min-h-[42px] px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
                   priceBasis === 'actual'
                     ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                 }`}
               >
                 ยอดเสนอจริง
-              </button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-3 space-y-1.5">
-            <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              ชุดเปรียบเทียบด่วน
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                onClick={handleApplyPreset60vs84}
-                className="min-h-[36px] px-3 py-1 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-lg text-left cursor-pointer"
-              >
-                60 งวด vs 84 งวด (ดาวน์เท่ากัน)
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyPresetAll4Tenors}
-                className="min-h-[36px] px-3 py-1 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-lg text-left cursor-pointer"
-              >
-                ครบ 4 งวด (48 / 60 / 72 / 84)
               </button>
             </div>
           </div>
@@ -1353,8 +1334,37 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
           })}
         </div>
 
-        {/* Row 4: Clean Responsive Side-by-Side Comparison Summary Table */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        {/* Row 4: Collapsible Presets & Detailed Comparison Table */}
+        <CollapsibleSection
+          variant="subtle"
+          title="ชุดเปรียบเทียบด่วน & ตารางสรุปตัวเลขละเอียด"
+          summary={`เทียบ ${calculatedPlans.length} แผน · ค่างวดต่ำสุด ${formatTHB(lowestMonthlyInstallment)} ฿/ด.`}
+          isOpen={showPresetsAndTable}
+          onToggle={setShowPresetsAndTable}
+          actionLabel={plans.length < 4 ? 'เพิ่มเติม' : undefined}
+          onAction={plans.length < 4 ? handleAddPlan : undefined}
+        >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+              ชุดเปรียบเทียบด่วน:
+            </span>
+            <button
+              type="button"
+              onClick={handleApplyPreset60vs84}
+              className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl whitespace-nowrap cursor-pointer"
+            >
+              60 งวด vs 84 งวด (ดาวน์เท่ากัน)
+            </button>
+            <button
+              type="button"
+              onClick={handleApplyPresetAll4Tenors}
+              className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl whitespace-nowrap cursor-pointer"
+            >
+              ครบ 4 งวด (48 / 60 / 72 / 84)
+            </button>
+          </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto bg-white dark:bg-slate-950">
           <table className="w-full min-w-[540px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-950 dark:bg-[#162652] text-white">
@@ -1479,252 +1489,259 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
             </tbody>
           </table>
         </div>
+        </div>
+        </CollapsibleSection>
 
-        {/* Row 5: Save per Customer + LINE Share Center (Text / Image / Both) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-2">
-          {/* Left: Customer Info, Save History, and Message Preview */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <BookmarkCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>บันทึกข้อมูลเปรียบเทียบรายลูกค้า</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowHistory((v) => !v)}
-                  className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <History className="w-3.5 h-3.5" />
-                  <span>
-                    ประวัติที่บันทึกไว้ ({savedComparisons.length})
-                  </span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="text"
-                  value={customerNameInput}
-                  placeholder="ชื่อลูกค้า (เช่น คุณสมชาย)"
-                  onChange={(e) => {
-                    setCustomerNameInput(e.target.value);
-                    setIsMessageEdited(false);
-                  }}
-                  className="min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-                <input
-                  type="tel"
-                  value={customerPhoneInput}
-                  placeholder="เบอร์โทรลูกค้า (ถ้ามี)"
-                  onChange={(e) => setCustomerPhoneInput(e.target.value)}
-                  className="min-h-[40px] px-3 py-2 text-xs sm:text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={comparisonNote}
-                  placeholder="หมายเหตุเพิ่มเติม (เช่น เงื่อนไขดอกเบี้ยพิเศษ)"
-                  onChange={(e) => {
-                    setComparisonNote(e.target.value);
-                    setIsMessageEdited(false);
-                  }}
-                  className="flex-1 min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveComparison}
-                  className="min-h-[40px] px-4 py-2 text-xs font-extrabold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>บันทึกการเปรียบเทียบ</span>
-                </button>
-              </div>
-
-              {showHistory && (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2 max-h-60 overflow-y-auto">
-                  {savedComparisons.length === 0 ? (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 py-2 text-center">
-                      ยังไม่มีประวัติการเปรียบเทียบที่บันทึกไว้
-                    </div>
-                  ) : (
-                    savedComparisons.map((rec) => (
-                      <div
-                        key={rec.id}
-                        className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                            {rec.customerName}
-                            {rec.customerPhone ? ` · ${rec.customerPhone}` : ''}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {rec.modelDisplayName} · {rec.plans.length} แผน ·{' '}
-                            {formatSavedTime(rec.savedAt)}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleLoadSavedComparison(rec)}
-                            className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-slate-950 dark:bg-[#162652] text-amber-300 rounded-lg cursor-pointer"
-                          >
-                            เปิดดู / แก้ไข
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSavedComparison(rec.id)}
-                            aria-label="ลบประวัติ"
-                            className="min-w-[32px] min-h-[32px] rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Editable LINE Text Box */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <MessageSquare className="w-3.5 h-3.5 text-[#06C755]" />
-                  <span>ข้อความเปรียบเทียบค่างวดสำหรับส่ง LINE</span>
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
-                      { id: 'ka', label: 'ค่ะ' },
-                      { id: 'krub', label: 'ครับ' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setPoliteEnding(opt.id);
-                        setIsMessageEdited(false);
-                      }}
-                      className={`px-2 py-0.5 text-[11px] font-bold rounded border cursor-pointer ${
-                        politeEnding === opt.id
-                          ? 'btn-gold-copper border-amber-400'
-                          : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <textarea
-                rows={7}
-                value={customLineMessage}
-                onChange={(e) => {
-                  setCustomLineMessage(e.target.value);
-                  setIsMessageEdited(true);
-                }}
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
-              />
-            </div>
-          </div>
-
-          {/* Right: 3 LINE Share Options + Download & Preview */}
-          <div className="lg:col-span-5 space-y-3">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+        {/* Row 5: Primary LINE Share Card + Collapsible Customer Save & Message Editor */}
+        <div className="space-y-4 pt-1">
+          {/* Primary 1-Tap LINE Share Controls */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <div className="text-xs font-extrabold text-slate-950 dark:text-white">
-                  เลือกวิธีส่งผลเปรียบเทียบให้ลูกค้าผ่าน LINE
+                <div className="text-xs sm:text-sm font-extrabold text-slate-950 dark:text-white">
+                  ส่งผลเปรียบเทียบให้ลูกค้าผ่าน LINE ทันที
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  เลือกส่งได้ทั้งแบบข้อความ รูปภาพตาราง หรือส่งพร้อมกันทั้ง 2 รูปแบบ
+                  ส่งได้ทั้งข้อความ รูปภาพตาราง หรือส่งพร้อมกันทั้ง 2 รูปแบบ
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowImagePreview((v) => !v)}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>
+                  {showImagePreview ? 'ซ่อนตัวอย่างรูปตาราง' : 'ดูตัวอย่างรูปตาราง'}
+                </span>
+              </button>
+            </div>
 
-              {/* Option 1: Both Image & Text */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <button
                 type="button"
                 disabled={isExportingImage}
                 onClick={handleShareLineImageAndText}
-                className="w-full min-h-[48px] px-4 py-2.5 text-xs sm:text-sm font-extrabold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                className="sm:col-span-2 lg:col-span-1 min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-extrabold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-2 shadow-sm whitespace-nowrap cursor-pointer transition-colors"
               >
                 <Share2 className="w-4 h-4 shrink-0" />
                 <span>
-                  {isExportingImage
-                    ? 'กำลังสร้างรูปและเตรียมส่ง...'
-                    : 'แชร์ผ่าน LINE (ส่งทั้งข้อความและรูปภาพ)'}
+                  {isExportingImage ? 'กำลังสร้างรูป...' : 'แชร์ LINE (รูป + ข้อความ)'}
                 </span>
               </button>
 
-              {/* Option 2 & 3: Image Only vs Text Only */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={isExportingImage}
-                  onClick={handleShareLineImageOnly}
-                  className="min-h-[44px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <ImageIcon className="w-4 h-4 shrink-0" />
-                  <span>ส่งเป็นรูปภาพ</span>
-                </button>
+              <button
+                type="button"
+                disabled={isExportingImage}
+                onClick={handleShareLineImageOnly}
+                className="min-h-[46px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <ImageIcon className="w-4 h-4 shrink-0" />
+                <span>ส่งเป็นรูปภาพ</span>
+              </button>
 
-                <a
-                  href={getLineShareUrl(customLineMessage)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[44px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5 text-[#06C755] shrink-0" />
-                  <span>ส่งเป็นข้อความ</span>
-                </a>
-              </div>
+              <a
+                href={getLineShareUrl(customLineMessage)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[46px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5 text-[#06C755] shrink-0" />
+                <span>ส่งเป็นข้อความ</span>
+              </a>
 
-              {/* Copy & Download PNG */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={handleCopyText}
-                  className="min-h-[42px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[46px] px-2.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   {copiedMsg ? (
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedMsg ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}</span>
+                  <span>{copiedMsg ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={isExportingImage}
                   onClick={handleDownloadComparisonImage}
-                  className="min-h-[42px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[46px] px-2.5 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>โหลดรูปตาราง</span>
+                  <span>โหลดรูป</span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setShowImagePreview((v) => !v)}
-                className="w-full min-h-[38px] px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>
-                  {showImagePreview
-                    ? 'ซ่อนตัวอย่างรูปตารางที่จะส่ง LINE'
-                    : 'ดูตัวอย่างรูปตารางที่จะส่ง LINE'}
-                </span>
-              </button>
             </div>
           </div>
+
+          {/* Collapsible Customer Save, History & Editable LINE Text */}
+          <CollapsibleSection
+            variant="subtle"
+            title="บันทึกข้อมูลลูกค้า ประวัติ & แก้ไขข้อความ LINE"
+            summary={`${
+              customerNameInput.trim()
+                ? `ลูกค้า: คุณ${customerNameInput.trim()}`
+                : 'ยังไม่ระบุชื่อลูกค้า'
+            } · บันทึกแล้ว ${savedComparisons.length} รายการ`}
+            icon={<BookmarkCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+            isOpen={showCustomerAndEditor}
+            onToggle={setShowCustomerAndEditor}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Left: Customer Info & Save History */}
+              <div className="lg:col-span-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    บันทึกข้อมูลเปรียบเทียบรายลูกค้า
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowHistory((v) => !v)}
+                    className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    <span>
+                      ประวัติที่บันทึกไว้ ({savedComparisons.length})
+                    </span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={customerNameInput}
+                    placeholder="ชื่อลูกค้า (เช่น คุณสมชาย)"
+                    onChange={(e) => {
+                      setCustomerNameInput(e.target.value);
+                      setIsMessageEdited(false);
+                    }}
+                    className="min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                  <input
+                    type="tel"
+                    value={customerPhoneInput}
+                    placeholder="เบอร์โทรลูกค้า (ถ้ามี)"
+                    onChange={(e) => setCustomerPhoneInput(e.target.value)}
+                    className="min-h-[42px] px-3 py-2 text-xs sm:text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={comparisonNote}
+                    placeholder="หมายเหตุเพิ่มเติม (เช่น เงื่อนไขดอกเบี้ยพิเศษ)"
+                    onChange={(e) => {
+                      setComparisonNote(e.target.value);
+                      setIsMessageEdited(false);
+                    }}
+                    className="flex-1 min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveComparison}
+                    className="min-h-[42px] px-4 py-2 text-xs font-extrabold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>บันทึกการเปรียบเทียบ</span>
+                  </button>
+                </div>
+
+                {showHistory && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2 max-h-60 overflow-y-auto">
+                    {savedComparisons.length === 0 ? (
+                      <div className="text-xs text-slate-500 dark:text-slate-400 py-2 text-center">
+                        ยังไม่มีประวัติการเปรียบเทียบที่บันทึกไว้
+                      </div>
+                    ) : (
+                      savedComparisons.map((rec) => (
+                        <div
+                          key={rec.id}
+                          className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                              {rec.customerName}
+                              {rec.customerPhone ? ` · ${rec.customerPhone}` : ''}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {rec.modelDisplayName} · {rec.plans.length} แผน ·{' '}
+                              {formatSavedTime(rec.savedAt)}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleLoadSavedComparison(rec)}
+                              className="min-h-[36px] px-2.5 py-1 text-[11px] font-bold bg-slate-950 dark:bg-[#162652] text-amber-300 rounded-lg cursor-pointer"
+                            >
+                              เปิดดู / แก้ไข
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSavedComparison(rec.id)}
+                              aria-label="ลบประวัติ"
+                              className="min-w-[36px] min-h-[36px] rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Editable LINE Text Box */}
+              <div className="lg:col-span-6 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#06C755]" />
+                    <span>ข้อความเปรียบเทียบค่างวดสำหรับส่ง LINE</span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
+                        { id: 'ka', label: 'ค่ะ' },
+                        { id: 'krub', label: 'ครับ' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPoliteEnding(opt.id);
+                          setIsMessageEdited(false);
+                        }}
+                        className={`min-h-[32px] px-2.5 py-0.5 text-[11px] font-bold rounded-lg border cursor-pointer ${
+                          politeEnding === opt.id
+                            ? 'btn-gold-copper border-amber-400'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={6}
+                  value={customLineMessage}
+                  onChange={(e) => {
+                    setCustomLineMessage(e.target.value);
+                    setIsMessageEdited(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
         </div>
 
         {/* Optional Visible Preview of the Export Card */}

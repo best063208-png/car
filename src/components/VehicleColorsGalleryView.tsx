@@ -11,9 +11,9 @@ import {
   Eye,
   EyeOff,
   ImageOff,
-  ImagePlus,
   LayoutGrid,
   MessageSquare,
+  Plus,
   RotateCcw,
   Send,
   Share2,
@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CollapsibleSection } from './CollapsibleSection';
 import {
   buildVehicleGalleryLineMessage,
   GalleryScope,
@@ -133,6 +134,9 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
   const [isSharing, setIsSharing] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [isGalleryExpanded, setIsGalleryExpanded] = useState(false);
+  const [showExteriorSection, setShowExteriorSection] = useState(true);
+  const [showInteriorSection, setShowInteriorSection] = useState(false);
+  const [showMessageEditor, setShowMessageEditor] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [sendStyle, setSendStyle] = useState<GallerySendStyle>(() => {
     try {
@@ -799,7 +803,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                     cameraInputRef.current?.click()
                   )
                 }
-                className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Camera className="w-4 h-4 shrink-0" />
                 <span>ถ่ายภาพรถ</span>
@@ -811,10 +815,10 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                     uploadInputRef.current?.click()
                   )
                 }
-                className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <ImagePlus className="w-4 h-4 shrink-0" />
-                <span>เพิ่มรูปจากคลังภาพ</span>
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>เพิ่มเติม (คลังภาพ)</span>
               </button>
               <input
                 ref={uploadInputRef}
@@ -879,23 +883,29 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
       </section>
 
       {/* Section 1: สีตัวถังภายนอก (Exterior Colors) */}
-      <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-              1. สีตัวถังภายนอก (Exterior Colors)
-            </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
-              สีตัวถังที่มีจำหน่ายทั้งหมด {currentModel.exteriorColors.length} สี
-            </h2>
-          </div>
-
+      <CollapsibleSection
+        title={`สีตัวถังภายนอก (${currentModel.exteriorColors.length} สี)`}
+        subtitle="1. สีตัวถังภายนอก (Exterior Colors)"
+        summary={`${currentModel.exteriorColors.length} สี · โหมด ${
+          sendStyle === 'collage' ? 'รวมเป็น 1 ภาพ' : 'ส่งรูปปกติ'
+        }${includeText ? ' + ข้อความ' : ' (ไม่มีข้อความ)'}`}
+        isOpen={showExteriorSection}
+        onToggle={() => setShowExteriorSection((v) => !v)}
+        actionLabel="เพิ่มเติม"
+        onAction={() => {
+          setScopeFilter('exterior');
+          triggerWithPermission('gallery', () =>
+            uploadInputRef.current?.click()
+          );
+        }}
+      >
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
               <button
                 type="button"
                 onClick={() => setSendStyle('collage')}
-                className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
                   sendStyle === 'collage'
                     ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
@@ -907,7 +917,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               <button
                 type="button"
                 onClick={() => setSendStyle('batch_files')}
-                className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
                   sendStyle === 'batch_files'
                     ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
@@ -922,7 +932,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               <button
                 type="button"
                 onClick={() => setIncludeText(true)}
-                className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
                   includeText
                     ? 'bg-[#06C755] text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
@@ -934,7 +944,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               <button
                 type="button"
                 onClick={() => setIncludeText(false)}
-                className={`px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 text-[11px] font-bold rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
                   !includeText
                     ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
@@ -944,154 +954,154 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               </button>
             </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {currentModel.exteriorColors.map((color) => {
-            const colorPhotos = getColorPhotos(color.id);
-            const selectedCount = colorPhotos.filter((p) =>
-              selectedPhotoIds.includes(p.id)
-            ).length;
-            const isAllSelected =
-              colorPhotos.length > 0 && selectedCount === colorPhotos.length;
-            const isFiltered = colorFilterId === color.id;
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {currentModel.exteriorColors.map((color) => {
+              const colorPhotos = getColorPhotos(color.id);
+              const selectedCount = colorPhotos.filter((p) =>
+                selectedPhotoIds.includes(p.id)
+              ).length;
+              const isAllSelected =
+                colorPhotos.length > 0 && selectedCount === colorPhotos.length;
+              const isFiltered = colorFilterId === color.id;
 
-            return (
-              <article
-                key={color.id}
-                className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
-                  isAllSelected || isFiltered
-                    ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
-                }`}
-              >
-                <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
-                  <GalleryImage
-                    src={color.coverImageUrl}
-                    alt={`${currentModel.name} ${color.nameEn} ${color.nameTh}`}
-                    className={`w-full h-full object-cover ${
-                      color.coverImageClass || ''
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleFocusColorInGallery(color)}
-                    className="absolute bottom-2.5 right-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>ดูทุกมุม ({colorPhotos.length})</span>
-                  </button>
-                </div>
-
-                <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="w-6 h-6 rounded-full shrink-0 shadow-inner border"
-                        style={{
-                          backgroundColor: color.swatchHex,
-                          borderColor: color.swatchBorderHex || 'rgba(15,23,42,0.2)',
-                        }}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-sm font-extrabold text-slate-950 dark:text-white truncate">
-                          {color.nameEn}
-                        </div>
-                        <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          {color.nameTh} ·{' '}
-                          <span className="font-mono-num">
-                            {colorPhotos.length} ภาพ
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {color.description}
-                    </p>
+              return (
+                <article
+                  key={color.id}
+                  className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
+                    isAllSelected || isFiltered
+                      ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                  }`}
+                >
+                  <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                    <GalleryImage
+                      src={color.coverImageUrl}
+                      alt={`${currentModel.name} ${color.nameEn} ${color.nameTh}`}
+                      className={`w-full h-full object-cover ${
+                        color.coverImageClass || ''
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleFocusColorInGallery(color)}
+                      className="absolute bottom-2.5 right-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>ดูทุกมุม ({colorPhotos.length})</span>
+                    </button>
                   </div>
 
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleColorBatch(color)}
-                        className={`flex-1 min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                          isAllSelected
-                            ? 'btn-gold-copper'
-                            : 'bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300'
-                        }`}
-                      >
-                        {isAllSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span>
-                          {isAllSelected
-                            ? `เลือกไว้แล้ว (${colorPhotos.length})`
-                            : `เลือกสีนี้ (${colorPhotos.length} ภาพ)`}
-                        </span>
-                      </button>
+                  <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className="w-6 h-6 rounded-full shrink-0 shadow-inner border"
+                          style={{
+                            backgroundColor: color.swatchHex,
+                            borderColor: color.swatchBorderHex || 'rgba(15,23,42,0.2)',
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-950 dark:text-white truncate">
+                            {color.nameEn}
+                          </div>
+                          <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            {color.nameTh} ·{' '}
+                            <span className="font-mono-num">
+                              {colorPhotos.length} ภาพ
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {color.description}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColorBatch(color)}
+                          className={`flex-1 min-h-[42px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                            isAllSelected
+                              ? 'btn-gold-copper'
+                              : 'bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300'
+                          }`}
+                        >
+                          {isAllSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          <span>
+                            {isAllSelected
+                              ? `เลือกไว้แล้ว (${colorPhotos.length})`
+                              : `เลือกสีนี้ (${colorPhotos.length} ภาพ)`}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleQuickColorShare(
+                              colorPhotos,
+                              buildVehicleGalleryLineMessage({
+                                modelName: currentModel.name,
+                                selectedColors: [`${color.nameEn} (${color.nameTh})`],
+                                photoCount: colorPhotos.length,
+                                politeSuffix,
+                              })
+                            )
+                          }
+                          disabled={isSharing}
+                          className="min-h-[42px] px-3 py-1.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                          title={
+                            sendStyle === 'collage'
+                              ? `ส่งรวมทุกมุมสี ${color.nameEn} เป็นภาพเดียวเข้า LINE`
+                              : `ส่งภาพสี ${color.nameEn} ทั้ง ${colorPhotos.length} ภาพพร้อมกันเข้า LINE`
+                          }
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>
+                            ส่ง LINE ({colorPhotos.length})
+                          </span>
+                        </button>
+                      </div>
 
                       <button
                         type="button"
                         onClick={() =>
-                          handleQuickColorShare(
-                            colorPhotos,
-                            buildVehicleGalleryLineMessage({
-                              modelName: currentModel.name,
-                              selectedColors: [`${color.nameEn} (${color.nameTh})`],
-                              photoCount: colorPhotos.length,
-                              politeSuffix,
-                            })
-                          )
+                          onUpdateQuoteColor(`${color.nameEn} (${color.nameTh})`)
                         }
-                        disabled={isSharing}
-                        className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                        title={
-                          sendStyle === 'collage'
-                            ? `ส่งรวมทุกมุมสี ${color.nameEn} เป็นภาพเดียวเข้า LINE`
-                            : `ส่งภาพสี ${color.nameEn} ทั้ง ${colorPhotos.length} ภาพพร้อมกันเข้า LINE`
-                        }
+                        className="w-full min-h-[38px] px-3 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
                       >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>
-                          ส่ง LINE ({colorPhotos.length})
-                        </span>
+                        ใช้สีนี้ระบุในใบเสนอราคา / ส่งไฟแนนซ์
                       </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateQuoteColor(`${color.nameEn} (${color.nameTh})`)
-                      }
-                      className="w-full min-h-[36px] px-3 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
-                    >
-                      ใช้สีนี้ระบุในใบเสนอราคา / ส่งไฟแนนซ์
-                    </button>
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Section 2: สีภายในห้องโดยสาร (Interior Colors) */}
-      <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-              2. สีภายในห้องโดยสาร (Interior Colors)
-            </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
-              เบาะนั่ง คอนโซล และโทนสีภายใน ({currentModel.interiorColors.length}{' '}
-              แบบ)
-            </h2>
+                </article>
+              );
+            })}
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            เลือกส่งภาพคอนโซล เบาะนั่งคู่หน้า-หลัง ให้ลูกค้าเปรียบเทียบโทนสีภายใน
-          </span>
         </div>
+      </CollapsibleSection>
 
+      {/* Section 2: สีภายในห้องโดยสาร (Interior Colors - Collapsible) */}
+      <CollapsibleSection
+        title={`สีภายในห้องโดยสาร (${currentModel.interiorColors.length} แบบ)`}
+        subtitle="2. สีภายในห้องโดยสาร (Interior Colors)"
+        summary={`${currentModel.interiorColors
+          .map((i) => i.nameTh)
+          .join(' / ')} · กดแสดงเพื่อเลือกภาพคอนโซลและเบาะนั่ง`}
+        isOpen={showInteriorSection}
+        onToggle={() => setShowInteriorSection((v) => !v)}
+        actionLabel="เพิ่มเติม"
+        onAction={() => {
+          setScopeFilter('interior');
+          triggerWithPermission('gallery', () =>
+            uploadInputRef.current?.click()
+          );
+        }}
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {currentModel.interiorColors.map((interior) => {
             const intPhotos = getColorPhotos(interior.id);
@@ -1200,7 +1210,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
             );
           })}
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* Section 3: ภาพรายละเอียดตัวรถ (Vehicle Gallery) */}
       <section
@@ -1232,11 +1242,23 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                triggerWithPermission('gallery', () =>
+                  uploadInputRef.current?.click()
+                )
+              }
+              className="min-h-[42px] px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24] shrink-0" />
+              <span>เพิ่มเติม</span>
+            </button>
             {isGalleryExpanded && (
               <button
                 type="button"
                 onClick={handleSelectAllFiltered}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[42px] px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 เลือกทั้งหมดที่แสดง
               </button>
@@ -1245,7 +1267,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               <button
                 type="button"
                 onClick={handleClearSelection}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[42px] px-3 py-1.5 text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 ล้างที่เลือก ({selectedPhotoIds.length})
               </button>
@@ -1582,57 +1604,69 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
                   </p>
                 </div>
               ) : (
-                <>
-                  {/* Polite Ending Preference */}
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      คำลงท้ายข้อความสำหรับลูกค้า:
+                <CollapsibleSection
+                  variant="subtle"
+                  title="แก้ไขข้อความและคำลงท้ายก่อนส่ง LINE"
+                  summary={
+                    isMessageEdited
+                      ? 'แก้ไขข้อความด้วยตนเองแล้ว'
+                      : `ข้อความแนะนำ ${currentModel.name} (${selectedPhotos.length} ภาพ)`
+                  }
+                  isOpen={showMessageEditor}
+                  onToggle={() => setShowMessageEditor((v) => !v)}
+                >
+                  <div className="space-y-3">
+                    {/* Polite Ending Preference */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        คำลงท้ายข้อความสำหรับลูกค้า:
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
+                            { id: 'ka', label: 'ค่ะ / นะคะ' },
+                            { id: 'krub', label: 'ครับ / นะครับ' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = politeEnding === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setPoliteEnding(opt.id);
+                                setIsMessageEdited(false);
+                              }}
+                              className={`min-h-[40px] px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                                active
+                                  ? 'btn-gold-copper border-amber-400'
+                                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
-                          { id: 'ka', label: 'ค่ะ / นะคะ' },
-                          { id: 'krub', label: 'ครับ / นะครับ' },
-                        ] as const
-                      ).map((opt) => {
-                        const active = politeEnding === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setPoliteEnding(opt.id);
-                              setIsMessageEdited(false);
-                            }}
-                            className={`min-h-[38px] px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
-                              active
-                                ? 'btn-gold-copper border-amber-400'
-                                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      ข้อความแนบส่งให้ลูกค้า (แก้ไขได้ตามต้องการ):
-                    </label>
-                    <textarea
-                      rows={5}
-                      value={customMessage}
-                      onChange={(e) => {
-                        setCustomMessage(e.target.value);
-                        setIsMessageEdited(true);
-                      }}
-                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
-                    />
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                        ข้อความแนบส่งให้ลูกค้า (แก้ไขได้ตามต้องการ):
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={customMessage}
+                        onChange={(e) => {
+                          setCustomMessage(e.target.value);
+                          setIsMessageEdited(true);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+                      />
+                    </div>
                   </div>
-                </>
+                </CollapsibleSection>
               )}
             </div>
 

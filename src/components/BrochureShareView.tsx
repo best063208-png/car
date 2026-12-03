@@ -7,8 +7,8 @@ import {
   Eye,
   FileText,
   Image as ImageIcon,
-  ImagePlus,
   MessageSquare,
+  Plus,
   RotateCcw,
   Send,
   Share2,
@@ -16,6 +16,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import { CollapsibleSection } from './CollapsibleSection';
 import {
   DevicePermissionModal,
   DevicePermissionScope,
@@ -151,6 +152,8 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
   const [isSharingLine, setIsSharingLine] = useState(false);
   const [isExportingQuote, setIsExportingQuote] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [showQuoteDetailsSection, setShowQuoteDetailsSection] = useState(false);
+  const [showComposerOptions, setShowComposerOptions] = useState(false);
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -713,7 +716,7 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                       cameraInputRef.current?.click()
                     )
                   }
-                  className="min-h-[42px] px-3 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Camera className="w-4 h-4 shrink-0" />
                   <span>ถ่ายภาพ</span>
@@ -725,10 +728,10 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                       uploadInputRef.current?.click()
                     )
                   }
-                  className="min-h-[42px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <ImagePlus className="w-4 h-4 shrink-0" />
-                  <span>เพิ่มรูป / PDF โบรชัวร์</span>
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>เพิ่มเติม (รูป / PDF)</span>
                 </button>
               </div>
               <input
@@ -880,116 +883,121 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
             </div>
           </section>
 
-          {/* 3. Quotation Details + Download Controls */}
-          <section className="card-premium rounded-2xl p-4 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                  รายละเอียดใบเสนอราคาที่แนบคู่กับโบรชัวร์
-                </div>
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
-                  {calc.trim.modelName} · {calc.trim.trimName}
-                </h2>
-              </div>
+          {/* 3. Quotation Details + Download Controls (Collapsible) */}
+          <CollapsibleSection
+            title={`${calc.trim.modelName} · ${calc.trim.trimName}`}
+            subtitle="รายละเอียดใบเสนอราคาที่แนบคู่กับโบรชัวร์"
+            summary={`สุทธิ ${formatTHB(calc.netCarPrice)} ฿ · ${
+              calc.isCashPurchase
+                ? 'ซื้อเงินสด'
+                : `ดาวน์ ${calc.downPercentActual.toFixed(0)}% · ผ่อน ${formatTHB(
+                    calc.monthlyInstallment
+                  )} ฿/ด.`
+            }`}
+            icon={<FileText className="w-4 h-4" />}
+            isOpen={showQuoteDetailsSection}
+            onToggle={() => setShowQuoteDetailsSection((v) => !v)}
+          >
+            <div className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={isExportingQuote}
                   onClick={handleExportQuotePng}
-                  className="min-h-[40px] px-3 py-1.5 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-bold btn-gold-copper rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  โหลดใบเสนอราคา (PNG)
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>โหลดใบเสนอราคา (PNG)</span>
                 </button>
                 <button
                   type="button"
                   disabled={isExportingQuote}
                   onClick={handleExportQuotePdf}
-                  className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
-                  <FileText className="w-3.5 h-3.5 text-rose-600" />
-                  บันทึก PDF
+                  <FileText className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span>บันทึก PDF</span>
                 </button>
               </div>
-            </div>
 
-            {/* Key Quote Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  ราคาสุทธิ
+              {/* Key Quote Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    ราคาสุทธิ
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
+                    {formatTHB(calc.netCarPrice)} ฿
+                  </div>
                 </div>
-                <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
-                  {formatTHB(calc.netCarPrice)} ฿
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {calc.isCashPurchase
+                      ? 'รูปแบบชำระ'
+                      : `ดาวน์ (${calc.downPercentActual.toFixed(0)}%)`}
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
+                    {calc.isCashPurchase
+                      ? 'ซื้อเงินสด'
+                      : `${formatTHB(calc.downPaymentGross)} ฿`}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    รวมจ่ายวันรับรถ
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
+                    {formatTHB(calc.totalDeliveryCashDue)} ฿
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-gradient-to-br from-[#070d1f] to-[#162652] text-white border border-amber-400/50">
+                  <div className="text-[11px] text-slate-300">
+                    {calc.isCashPurchase ? 'ยอดสุทธิ' : `ผ่อน ${calc.tenorMonths} งวด`}
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold font-mono-num text-amber-300 mt-0.5">
+                    {calc.isCashPurchase
+                      ? `${formatTHB(calc.netCarPrice)} ฿`
+                      : `${formatTHB(calc.monthlyInstallment)} ฿/ด.`}
+                  </div>
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {calc.isCashPurchase
-                    ? 'รูปแบบชำระ'
-                    : `ดาวน์ (${calc.downPercentActual.toFixed(0)}%)`}
-                </div>
-                <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
-                  {calc.isCashPurchase
-                    ? 'ซื้อเงินสด'
-                    : `${formatTHB(calc.downPaymentGross)} ฿`}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  รวมจ่ายวันรับรถ
-                </div>
-                <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
-                  {formatTHB(calc.totalDeliveryCashDue)} ฿
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-gradient-to-br from-[#070d1f] to-[#162652] text-white border border-amber-400/50">
-                <div className="text-[11px] text-slate-300">
-                  {calc.isCashPurchase ? 'ยอดสุทธิ' : `ผ่อน ${calc.tenorMonths} งวด`}
-                </div>
-                <div className="text-sm sm:text-base font-extrabold font-mono-num text-amber-300 mt-0.5">
-                  {calc.isCashPurchase
-                    ? `${formatTHB(calc.netCarPrice)} ฿`
-                    : `${formatTHB(calc.monthlyInstallment)} ฿/ด.`}
-                </div>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowFullQuoteSheet((v) => !v)}
-                className="flex-1 min-h-[42px] px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Eye className="w-4 h-4" />
-                <span>
-                  {showFullQuoteSheet
-                    ? 'ซ่อนตัวอย่างเอกสาร'
-                    : attachedQuoteVariant === 'summary'
-                    ? 'ดูตัวอย่างแบบสรุปราคา & ของแถม (เบื้องต้น)'
-                    : 'ดูตัวอย่างใบเสนอราคาฉบับเต็ม (ราคา โปรโมชั่น เงื่อนไข)'}
-                </span>
-              </button>
-            </div>
-
-            {showFullQuoteSheet && (
-              <div className="pt-2 overflow-x-auto">
-                {attachedQuoteVariant === 'summary' ? (
-                  <BenefitsSummarySheet
-                    settings={settings}
-                    state={selectedSession.state}
-                    calc={calc}
-                  />
-                ) : (
-                  <QuotationSheet
-                    settings={settings}
-                    state={selectedSession.state}
-                    calc={calc}
-                  />
-                )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFullQuoteSheet((v) => !v)}
+                  className="flex-1 min-h-[44px] px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 shrink-0" />
+                  <span>
+                    {showFullQuoteSheet
+                      ? 'ซ่อนตัวอย่างเอกสาร'
+                      : attachedQuoteVariant === 'summary'
+                      ? 'ดูตัวอย่างแบบสรุปราคา & ของแถม (เบื้องต้น)'
+                      : 'ดูตัวอย่างใบเสนอราคาฉบับเต็ม (ราคา โปรโมชั่น เงื่อนไข)'}
+                  </span>
+                </button>
               </div>
-            )}
-          </section>
+
+              {showFullQuoteSheet && (
+                <div className="pt-2 overflow-x-auto">
+                  {attachedQuoteVariant === 'summary' ? (
+                    <BenefitsSummarySheet
+                      settings={settings}
+                      state={selectedSession.state}
+                      calc={calc}
+                    />
+                  ) : (
+                    <QuotationSheet
+                      settings={settings}
+                      state={selectedSession.state}
+                      calc={calc}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
         </div>
 
         {/* Right Column: Sales Message Composer + Send */}
@@ -1004,10 +1012,10 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                   </span>
                   <div>
                     <div className="text-xs font-extrabold text-slate-950 dark:text-white">
-                      3. ข้อความฝ่ายขาย &amp; ส่งรูปให้ลูกค้า
+                      3. ส่งโบรชัวร์ &amp; ข้อความให้ลูกค้า
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      เลือกข้อความสำเร็จรูปและแก้ไขก่อนส่งให้ลูกค้าได้ทันที
+                      กดส่งเข้า LINE ทันที หรือเปิดดูและปรับแต่งข้อความเพิ่มเติมได้
                     </div>
                   </div>
                 </div>
@@ -1015,209 +1023,15 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsMessageEdited(false)}
-                    className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-[36px] px-2 text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    รีเซ็ตข้อความ
+                    <span>รีเซ็ตข้อความ</span>
                   </button>
                 )}
               </div>
 
-              {/* Sales Message Templates */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  ข้อความสำเร็จรูปสำหรับฝ่ายขาย:
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {SALES_MESSAGE_TEMPLATES.map((tpl) => {
-                    const active = templateId === tpl.id;
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => {
-                          setTemplateId(tpl.id);
-                          setIsMessageEdited(false);
-                        }}
-                        className={`min-h-[40px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border text-left transition-all cursor-pointer ${
-                          active
-                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
-                        }`}
-                      >
-                        {tpl.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Polite Ending Preference */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  คำลงท้ายข้อความ:
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
-                      { id: 'ka', label: 'ค่ะ / นะคะ' },
-                      { id: 'krub', label: 'ครับ / นะครับ' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = politeEnding === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setPoliteEnding(opt.id);
-                          setIsMessageEdited(false);
-                        }}
-                        className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                          active
-                            ? 'btn-gold-copper border-amber-400'
-                            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Editable Invitation Phrase for Test Drive / Showroom Visit */}
-              {templateId === 'follow_up_test_drive' && (
-                <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-500/10 border border-amber-300/70 dark:border-amber-500/30 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
-                      ข้อความเชิญชวนชมรถ / นัดทดลองขับ (แก้ไขได้เอง):
-                    </label>
-                    {customFollowUpInvite.trim() !== '' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomFollowUpInvite('');
-                          setIsMessageEdited(false);
-                        }}
-                        className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
-                      >
-                        ใช้ค่าแนะนำ
-                      </button>
-                    )}
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={customFollowUpInvite}
-                    placeholder={getDefaultFollowUpInvite(politeEnding)}
-                    onChange={(e) => {
-                      setCustomFollowUpInvite(e.target.value);
-                      setIsMessageEdited(false);
-                    }}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-amber-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-              )}
-
-              {/* Vehicle Discount Visibility Option in Message */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  การแสดงส่วนลดตัวรถในข้อความ:
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncludeVehicleDiscountInMessage(true);
-                      setIsMessageEdited(false);
-                    }}
-                    className={`min-h-[38px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                      includeVehicleDiscountInMessage
-                        ? 'btn-gold-copper border-amber-400'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    แสดงส่วนลดตัวรถ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncludeVehicleDiscountInMessage(false);
-                      setIsMessageEdited(false);
-                    }}
-                    className={`min-h-[38px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                      !includeVehicleDiscountInMessage
-                        ? 'btn-gold-copper border-amber-400'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    ไม่ต้องแจ้งส่วนลดตัวรถ
-                  </button>
-                </div>
-              </div>
-
-              {/* Attach Quotation PNG Checkbox + Variant Selector */}
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeQuotationImageInShare}
-                    onChange={(e) =>
-                      setIncludeQuotationImageInShare(e.target.checked)
-                    }
-                    className="w-4 h-4 accent-amber-500 rounded"
-                  />
-                  <span>
-                    แนบไฟล์รูปใบเสนอราคา (PNG) รวมไปพร้อมรูปโบรชัวร์เมื่อกดส่ง
-                  </span>
-                </label>
-
-                {includeQuotationImageInShare && (
-                  <div className="grid grid-cols-2 gap-1.5 pl-6">
-                    <button
-                      type="button"
-                      onClick={() => setAttachedQuoteVariant('full')}
-                      className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                        attachedQuoteVariant === 'full'
-                          ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      ใบเสนอราคาเต็ม
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAttachedQuoteVariant('summary')}
-                      className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
-                        attachedQuoteVariant === 'summary'
-                          ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                          : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      ราคา &amp; ของแถม (เบื้องต้น)
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Editable Message Textarea */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  กำหนด / แก้ไขข้อความก่อนส่งให้ลูกค้า (ไม่มีลิงก์รูปภาพ)
-                </label>
-                <textarea
-                  rows={9}
-                  value={customMessage}
-                  onChange={(e) => {
-                    setCustomMessage(e.target.value);
-                    setIsMessageEdited(true);
-                  }}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
-                />
-              </div>
-
-              {/* Send Actions */}
+              {/* Primary Send Actions First for Instant 1-Tap Sharing */}
               <div className="space-y-2.5">
                 <button
                   type="button"
@@ -1254,12 +1068,12 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyMessage}
-                    className="min-h-[44px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     {copiedMsg ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5" />
+                      <Copy className="w-3.5 h-3.5 shrink-0" />
                     )}
                     <span>{copiedMsg ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}</span>
                   </button>
@@ -1268,13 +1082,229 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                     href={getLineShareUrl(customMessage)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5"
+                    className="min-h-[44px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   >
-                    <Send className="w-3.5 h-3.5 text-[#06C755]" />
-                    <span>ส่งเฉพาะข้อความเข้า LINE</span>
+                    <Send className="w-3.5 h-3.5 text-[#06C755] shrink-0" />
+                    <span>ส่งเฉพาะข้อความ</span>
                   </a>
                 </div>
               </div>
+
+              {/* Progressive Disclosure for Message Templates & Options */}
+              <CollapsibleSection
+                variant="subtle"
+                title="ปรับแต่งข้อความ เทมเพลต และใบเสนอราคาแนบ"
+                summary={`${
+                  SALES_MESSAGE_TEMPLATES.find((t) => t.id === templateId)
+                    ?.label || 'ข้อความแนะนำ'
+                } · ${
+                  includeQuotationImageInShare
+                    ? `แนบ${
+                        attachedQuoteVariant === 'summary'
+                          ? 'สรุปราคา & ของแถม'
+                          : 'ใบเสนอราคาเต็ม'
+                      }`
+                    : 'ส่งเฉพาะรูปโบรชัวร์'
+                }`}
+                isOpen={showComposerOptions}
+                onToggle={() => setShowComposerOptions((v) => !v)}
+              >
+                <div className="space-y-4">
+                  {/* Sales Message Templates */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      ข้อความสำเร็จรูปสำหรับฝ่ายขาย:
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {SALES_MESSAGE_TEMPLATES.map((tpl) => {
+                        const active = templateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => {
+                              setTemplateId(tpl.id);
+                              setIsMessageEdited(false);
+                            }}
+                            className={`min-h-[44px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border text-left transition-all cursor-pointer ${
+                              active
+                                ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                            }`}
+                          >
+                            {tpl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Polite Ending Preference */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      คำลงท้ายข้อความ:
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'neutral', label: 'ไม่ใส่คำลงท้าย' },
+                          { id: 'ka', label: 'ค่ะ / นะคะ' },
+                          { id: 'krub', label: 'ครับ / นะครับ' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = politeEnding === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setPoliteEnding(opt.id);
+                              setIsMessageEdited(false);
+                            }}
+                            className={`min-h-[40px] px-2 py-1 text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap cursor-pointer ${
+                              active
+                                ? 'btn-gold-copper border-amber-400'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Editable Invitation Phrase for Test Drive / Showroom Visit */}
+                  {templateId === 'follow_up_test_drive' && (
+                    <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-500/10 border border-amber-300/70 dark:border-amber-500/30 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                          ข้อความเชิญชวนชมรถ / นัดทดลองขับ (แก้ไขได้เอง):
+                        </label>
+                        {customFollowUpInvite.trim() !== '' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomFollowUpInvite('');
+                              setIsMessageEdited(false);
+                            }}
+                            className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
+                          >
+                            ใช้ค่าแนะนำ
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={customFollowUpInvite}
+                        placeholder={getDefaultFollowUpInvite(politeEnding)}
+                        onChange={(e) => {
+                          setCustomFollowUpInvite(e.target.value);
+                          setIsMessageEdited(false);
+                        }}
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-amber-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                    </div>
+                  )}
+
+                  {/* Vehicle Discount Visibility Option in Message */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      การแสดงส่วนลดตัวรถในข้อความ:
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncludeVehicleDiscountInMessage(true);
+                          setIsMessageEdited(false);
+                        }}
+                        className={`min-h-[40px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                          includeVehicleDiscountInMessage
+                            ? 'btn-gold-copper border-amber-400'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        แสดงส่วนลดตัวรถ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncludeVehicleDiscountInMessage(false);
+                          setIsMessageEdited(false);
+                        }}
+                        className={`min-h-[40px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                          !includeVehicleDiscountInMessage
+                            ? 'btn-gold-copper border-amber-400'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        ไม่ต้องแจ้งส่วนลดตัวรถ
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Attach Quotation PNG Checkbox + Variant Selector */}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeQuotationImageInShare}
+                        onChange={(e) =>
+                          setIncludeQuotationImageInShare(e.target.checked)
+                        }
+                        className="w-4 h-4 accent-amber-500 rounded"
+                      />
+                      <span>
+                        แนบไฟล์รูปใบเสนอราคา (PNG) รวมไปพร้อมรูปโบรชัวร์เมื่อกดส่ง
+                      </span>
+                    </label>
+
+                    {includeQuotationImageInShare && (
+                      <div className="grid grid-cols-2 gap-1.5 pl-6">
+                        <button
+                          type="button"
+                          onClick={() => setAttachedQuoteVariant('full')}
+                          className={`min-h-[38px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                            attachedQuoteVariant === 'full'
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          ใบเสนอราคาเต็ม
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAttachedQuoteVariant('summary')}
+                          className={`min-h-[38px] px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-all cursor-pointer ${
+                            attachedQuoteVariant === 'summary'
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          ราคา &amp; ของแถม (เบื้องต้น)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Editable Message Textarea */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      แก้ไขข้อความก่อนส่งให้ลูกค้า (ไม่มีลิงก์รูปภาพ)
+                    </label>
+                    <textarea
+                      rows={8}
+                      value={customMessage}
+                      onChange={(e) => {
+                        setCustomMessage(e.target.value);
+                        setIsMessageEdited(true);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+                    />
+                  </div>
+                </div>
+              </CollapsibleSection>
             </div>
           </div>
         </aside>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   Download,
@@ -10,6 +10,7 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react';
+import CollapsibleSection from './CollapsibleSection';
 import { ALL_BENEFIT_KEYS } from '../data/defaultCatalog';
 import {
   BenefitCategories,
@@ -52,6 +53,9 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
 }) => {
   const { trim, activeBenefits } = calc;
   const activeTrims = settings.trims.filter((t) => t.active);
+  const [showCoreBenefits, setShowCoreBenefits] = useState(false);
+  const [showDeliverySummary, setShowDeliverySummary] = useState(false);
+  const [showAllTrimsTable, setShowAllTrimsTable] = useState(false);
 
   const updateBenefitField = <K extends keyof BenefitCategories>(
     key: K,
@@ -228,188 +232,198 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
         </div>
       )}
 
-      {/* Editable 6 Core Benefits + Extra Items */}
-      <div className={`${CARD_SURFACE} p-5 sm:p-7 space-y-5`}>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <h2 className="text-base font-bold text-slate-950 dark:text-white">
-              สิทธิประโยชน์มาตรฐาน ({trim.packageTitle})
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {state.benefitsOverride
-                ? 'กำลังใช้ข้อความที่แก้ไขสำหรับใบเสนอราคานี้'
-                : 'กำลังใช้ข้อความมาตรฐานของรุ่น'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={selectAllBenefits}
-              className="px-3 py-1.5 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl cursor-pointer"
-            >
-              เลือกทั้งหมด
-            </button>
-            <button
-              type="button"
-              onClick={clearAllBenefits}
-              className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer"
-            >
-              ไม่เลือกเลย
-            </button>
-            {state.benefitsOverride && (
+      {/* Editable 6 Core Benefits + Extra Items (Collapsible + เพิ่มเติม) */}
+      <CollapsibleSection
+        title={`สิทธิประโยชน์มาตรฐาน (${trim.packageTitle})`}
+        subtitle={
+          state.benefitsOverride
+            ? 'กำลังใช้ข้อความที่แก้ไขสำหรับใบเสนอราคานี้'
+            : 'กำลังใช้ข้อความมาตรฐานของรุ่น'
+        }
+        summary={`เลือกแสดง ${selectedBenefitKeys.length}/6 หมวด · เพิ่มเติม ${activeBenefits.extraItems.length} รายการ`}
+        isOpen={showCoreBenefits}
+        onToggle={setShowCoreBenefits}
+        actionLabel="เพิ่มเติม"
+        onAction={() => {
+          updateBenefitField('extraItems', [...activeBenefits.extraItems, '']);
+          setShowCoreBenefits(true);
+        }}
+      >
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              ติ๊กเลือกหรือแก้ไขข้อความสิทธิประโยชน์เฉพาะรุ่นนี้
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateState((p) => ({ ...p, benefitsOverride: null }))
-                }
-                className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-b from-white to-slate-100 hover:to-slate-200 dark:from-slate-800 dark:to-slate-900 dark:hover:from-slate-700 dark:hover:to-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={selectAllBenefits}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                คืนค่าเดิมของรุ่นนี้
+                เลือกทั้งหมด
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onSaveBenefitsToModel(trim.id, activeBenefits)}
-              className="px-4 py-2 text-xs font-bold bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 rounded-xl inline-flex items-center gap-1.5 shadow-sm shadow-amber-500/20 transition-all cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              บันทึกเป็นค่าเริ่มต้นของรุ่นนี้
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {benefitFields.map((field) => {
-            const isChecked = selectedBenefitKeys.includes(field.key);
-            return (
-              <div
-                key={field.key}
-                className={`p-3.5 rounded-xl border transition-all ${
-                  isChecked
-                    ? 'bg-amber-50/40 dark:bg-slate-900/90 border-amber-300/80 dark:border-amber-400/40'
-                    : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'
-                }`}
+              <button
+                type="button"
+                onClick={clearAllBenefits}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer"
               >
-                <label className="flex items-center justify-between gap-2 mb-2 cursor-pointer select-none">
-                  <span className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleBenefitKey(field.key)}
-                      className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
-                    />
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      {field.label}
-                    </span>
-                  </span>
-                  <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                      isChecked
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                    }`}
-                  >
-                    {isChecked ? 'แสดงในใบเสนอราคา' : 'ไม่รวม'}
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  value={activeBenefits[field.key]}
-                  onChange={(e) => updateBenefitField(field.key, e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Extra Benefit Items */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              สิทธิประโยชน์พิเศษเพิ่มเติม (ติ๊กเลือกเพื่อรวมในใบเสนอราคา)
-            </label>
-            <button
-              type="button"
-              onClick={() =>
-                updateBenefitField('extraItems', [
-                  ...activeBenefits.extraItems,
-                  '',
-                ])
-              }
-              className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-slate-950 to-slate-800 hover:from-slate-800 hover:to-slate-700 dark:from-[#162652] dark:to-[#1e336b] text-white border border-transparent dark:border-amber-400/35 rounded-xl inline-flex items-center gap-1 shadow-xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-amber-400" />
-              เพิ่มสิทธิประโยชน์
-            </button>
+                ไม่เลือกเลย
+              </button>
+              {state.benefitsOverride && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateState((p) => ({ ...p, benefitsOverride: null }))
+                  }
+                  className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-b from-white to-slate-100 hover:to-slate-200 dark:from-slate-800 dark:to-slate-900 dark:hover:from-slate-700 dark:hover:to-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  คืนค่าเดิมของรุ่นนี้
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onSaveBenefitsToModel(trim.id, activeBenefits)}
+                className="min-h-[40px] px-4 py-2 text-xs font-bold bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 rounded-xl inline-flex items-center gap-1.5 shadow-sm shadow-amber-500/20 transition-all cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                บันทึกเป็นค่าเริ่มต้นของรุ่นนี้
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            {activeBenefits.extraItems.length === 0 && (
-              <p className="text-xs text-slate-400 dark:text-slate-500">
-                ยังไม่มีรายการเพิ่มเติม กดปุ่ม &quot;เพิ่มสิทธิประโยชน์&quot; เพื่อเพิ่มรายการ
-              </p>
-            )}
-            {activeBenefits.extraItems.map((item, idx) => {
-              const isChecked = !disabledExtraIndices.includes(idx);
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {benefitFields.map((field) => {
+              const isChecked = selectedBenefitKeys.includes(field.key);
               return (
-                <div key={idx} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => toggleExtraBenefit(idx)}
-                    aria-label={`เลือกสิทธิประโยชน์พิเศษข้อที่ ${idx + 1}`}
-                    className="w-4 h-4 rounded accent-amber-500 shrink-0 cursor-pointer"
-                  />
+                <div
+                  key={field.key}
+                  className={`p-3.5 rounded-xl border transition-all ${
+                    isChecked
+                      ? 'bg-amber-50/40 dark:bg-slate-900/90 border-amber-300/80 dark:border-amber-400/40'
+                      : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'
+                  }`}
+                >
+                  <label className="flex items-center justify-between gap-2 mb-2 cursor-pointer select-none">
+                    <span className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleBenefitKey(field.key)}
+                        className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        {field.label}
+                      </span>
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        isChecked
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {isChecked ? 'แสดงในใบเสนอราคา' : 'ไม่รวม'}
+                    </span>
+                  </label>
                   <input
                     type="text"
-                    value={item}
-                    placeholder={`สิทธิประโยชน์เพิ่มเติมข้อที่ ${idx + 1}`}
-                    onChange={(e) => {
-                      const next = [...activeBenefits.extraItems];
-                      next[idx] = e.target.value;
-                      updateBenefitField('extraItems', next);
-                    }}
-                    className={`flex-1 px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 ${
-                      !isChecked ? 'opacity-60' : ''
-                    }`}
+                    value={activeBenefits[field.key]}
+                    onChange={(e) => updateBenefitField(field.key, e.target.value)}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateState((prev) => {
-                        const currentBenefits =
-                          prev.benefitsOverride ?? trim.benefits;
-                        const nextExtras = currentBenefits.extraItems.filter(
-                          (_, i) => i !== idx
-                        );
-                        const nextDisabled = (
-                          prev.disabledExtraBenefitIndices ?? []
-                        )
-                          .filter((i) => i !== idx)
-                          .map((i) => (i > idx ? i - 1 : i));
-                        return {
-                          ...prev,
-                          benefitsOverride: {
-                            ...currentBenefits,
-                            extraItems: nextExtras,
-                          },
-                          disabledExtraBenefitIndices: nextDisabled,
-                        };
-                      });
-                    }}
-                    className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                    aria-label="ลบรายการ"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
                 </div>
               );
             })}
           </div>
+
+          {/* Extra Benefit Items */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                สิทธิประโยชน์พิเศษเพิ่มเติม (ติ๊กเลือกเพื่อรวมในใบเสนอราคา)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  updateBenefitField('extraItems', [
+                    ...activeBenefits.extraItems,
+                    '',
+                  ])
+                }
+                className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-slate-950 to-slate-800 hover:from-slate-800 hover:to-slate-700 dark:from-[#162652] dark:to-[#1e336b] text-white border border-transparent dark:border-amber-400/35 rounded-xl inline-flex items-center gap-1 shadow-xs whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 text-amber-400" />
+                เพิ่มสิทธิประโยชน์
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {activeBenefits.extraItems.length === 0 && (
+                <p className="text-xs text-slate-400 dark:text-slate-500">
+                  ยังไม่มีรายการเพิ่มเติม กดปุ่ม &quot;+ เพิ่มเติม&quot; เพื่อเพิ่มรายการ
+                </p>
+              )}
+              {activeBenefits.extraItems.map((item, idx) => {
+                const isChecked = !disabledExtraIndices.includes(idx);
+                return (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleExtraBenefit(idx)}
+                      aria-label={`เลือกสิทธิประโยชน์พิเศษข้อที่ ${idx + 1}`}
+                      className="w-4 h-4 rounded accent-amber-500 shrink-0 cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={item}
+                      placeholder={`สิทธิประโยชน์เพิ่มเติมข้อที่ ${idx + 1}`}
+                      onChange={(e) => {
+                        const next = [...activeBenefits.extraItems];
+                        next[idx] = e.target.value;
+                        updateBenefitField('extraItems', next);
+                      }}
+                      className={`flex-1 min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                        !isChecked ? 'opacity-60' : ''
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateState((prev) => {
+                          const currentBenefits =
+                            prev.benefitsOverride ?? trim.benefits;
+                          const nextExtras = currentBenefits.extraItems.filter(
+                            (_, i) => i !== idx
+                          );
+                          const nextDisabled = (
+                            prev.disabledExtraBenefitIndices ?? []
+                          )
+                            .filter((i) => i !== idx)
+                            .map((i) => (i > idx ? i - 1 : i));
+                          return {
+                            ...prev,
+                            benefitsOverride: {
+                              ...currentBenefits,
+                              extraItems: nextExtras,
+                            },
+                            disabledExtraBenefitIndices: nextDisabled,
+                          };
+                        });
+                      }}
+                      className="min-w-[40px] min-h-[40px] p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center justify-center cursor-pointer"
+                      aria-label="ลบรายการ"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* Freebies, Promotions & Customer Info + Delivery Day Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
@@ -518,17 +532,14 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
           </div>
         </div>
 
-        {/* Delivery Day Cash Summary */}
-        <div className={`${CARD_SURFACE} p-5 sm:p-7`}>
-          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <h3 className="text-base font-bold text-slate-950 dark:text-white">
-              สรุปยอดชำระวันรับรถ (รุ่นที่เลือก)
-            </h3>
-            <span className="text-base font-extrabold font-mono-num text-emerald-700 dark:text-emerald-400">
-              {formatTHB(calc.totalDeliveryCashDue)} บาท
-            </span>
-          </div>
-          <dl className="mt-4 space-y-2.5 text-sm">
+        {/* Delivery Day Cash Summary (Collapsible) */}
+        <CollapsibleSection
+          title="สรุปยอดชำระวันรับรถ (รุ่นที่เลือก)"
+          summary={`ยอดชำระวันรับรถสุทธิ ${formatTHB(calc.totalDeliveryCashDue)} บาท`}
+          isOpen={showDeliverySummary}
+          onToggle={setShowDeliverySummary}
+        >
+          <dl className="space-y-2.5 text-sm pt-1">
             {calc.isCashPurchase ? (
               <div className="flex justify-between">
                 <dt className="text-slate-600 dark:text-slate-400">
@@ -603,16 +614,17 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
               </div>
             )}
           </dl>
-        </div>
+        </CollapsibleSection>
       </div>
 
-      {/* Quick Comparison Table Across All Active Trims */}
-      <div className={`${CARD_SURFACE} overflow-hidden`}>
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/80">
-          <h3 className="text-base font-bold text-slate-950 dark:text-white">
-            ตารางเปรียบเทียบสิทธิประโยชน์ทุกรุ่น
-          </h3>
-        </div>
+      {/* Quick Comparison Table Across All Active Trims (Collapsible) */}
+      <CollapsibleSection
+        title="ตารางเปรียบเทียบสิทธิประโยชน์ทุกรุ่น"
+        summary={`เทียบ ${activeTrims.length} รุ่นย่อยที่เปิดขาย · แตะที่แถวเพื่อเปลี่ยนรุ่น`}
+        isOpen={showAllTrimsTable}
+        onToggle={setShowAllTrimsTable}
+        bodyClassName="!px-0 !pb-0 !pt-0"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
@@ -658,7 +670,7 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
             </tbody>
           </table>
         </div>
-      </div>
+      </CollapsibleSection>
     </div>
   );
 };

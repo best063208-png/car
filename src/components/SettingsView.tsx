@@ -33,6 +33,7 @@ import {
   VehicleTrim,
 } from '../types/dealer';
 import { calculateQuote } from '../utils/finance';
+import { CollapsibleSection } from './CollapsibleSection';
 import { resetAllDevicePermissionPrompts } from './DevicePermissionModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QuotationSheet } from './QuotationSheet';
@@ -70,6 +71,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [themeSaveName, setThemeSaveName] = useState('');
+  const [showMobilePwaBar, setShowMobilePwaBar] = useState(false);
+  const [showDesignThemes, setShowDesignThemes] = useState(true);
+  const [showDesignColors, setShowDesignColors] = useState(false);
+  const [showDesignTypography, setShowDesignTypography] = useState(false);
+  const [showDesignLogo, setShowDesignLogo] = useState(false);
+  const [showRateDiscounts, setShowRateDiscounts] = useState(() =>
+    Boolean(savedSettings.defaultSpecialInterestDiscount?.enabled)
+  );
+  const [showModelBenefits, setShowModelBenefits] = useState(true);
+  const [showFreebiePresets, setShowFreebiePresets] = useState(true);
+  const [showDeliveryDefaults, setShowDeliveryDefaults] = useState(false);
 
   useEffect(() => {
     setDraftSettings(savedSettings);
@@ -365,17 +377,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Mobile App & Device Permissions Quick Bar */}
-      <div className="card-premium rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
-            การใช้งานบนมือถือ (iOS Safari &amp; Android Chrome)
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            ติดตั้งเป็นไอคอนแอปบนหน้าจอหลัก หรือรีเซ็ตคำแนะนำการขออนุญาตกล้องและคลังภาพ
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+      {/* Mobile App & Device Permissions Quick Bar (Collapsible) */}
+      <CollapsibleSection
+        title="การใช้งานบนมือถือ และสิทธิ์กล้อง / แกลเลอรี"
+        subtitle="iOS Safari & Android Chrome"
+        summary="ติดตั้งเป็นแอปบนหน้าจอหลัก หรือเปิดแจ้งเตือนขอสิทธิ์กล้องและคลังภาพอีกครั้ง"
+        isOpen={showMobilePwaBar}
+        onToggle={() => setShowMobilePwaBar((v) => !v)}
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <div className="w-full sm:w-auto">
             <PWAInstallButton />
           </div>
@@ -387,11 +397,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }}
             className="w-full sm:w-auto min-h-[46px] px-3.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>เปิดแจ้งเตือนสิทธิ์กล้อง/ไฟล์อีกครั้ง</span>
           </button>
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* Sub-navigation Tabs */}
       <div className="flex items-center gap-1.5 p-1.5 bg-slate-200/70 dark:bg-slate-900/90 border border-transparent dark:border-slate-800 rounded-2xl overflow-x-auto">
@@ -423,137 +433,147 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {activeTab === 'design' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left Controls */}
-          <div className="xl:col-span-5 space-y-5">
+          <div className="xl:col-span-5 space-y-4">
             {/* Presets & Saved Custom Themes */}
-            <div className="card-premium rounded-2xl p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  ธีมสำเร็จรูปและธีมที่บันทึกไว้
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateDesign({ ...DEFAULT_QUOTATION_DESIGN });
-                    onNotify('คืนค่าดีไซน์ใบเสนอราคาเริ่มต้นแล้ว');
-                  }}
-                  className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  ค่าเริ่มต้น
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {QUOTATION_DESIGN_PRESETS.map((preset) => {
-                  const isActive = activeDesign.presetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => updateDesign({ ...preset.design })}
-                      className={`min-h-[44px] p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer ${
-                        isActive
-                          ? 'bg-slate-950 dark:bg-[#162652] text-white border-amber-400 shadow-sm'
-                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
-                      }`}
-                    >
-                      <span className="flex items-center gap-0.5 shrink-0">
-                        <span
-                          className="w-4 h-4 rounded-full border border-white/40"
-                          style={{ backgroundColor: preset.design.primaryColor }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-white/40 -ml-1.5"
-                          style={{ backgroundColor: preset.design.tableHeaderBgColor }}
-                        />
-                      </span>
-                      <span className="text-xs font-bold truncate">
-                        {preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Save Current Theme as Named Preset */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  บันทึกธีมปัจจุบันไว้ใช้ครั้งต่อไป
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={themeSaveName}
-                    placeholder="ตั้งชื่อธีม เช่น ธีมโชว์รูมหลัก"
-                    onChange={(e) => setThemeSaveName(e.target.value)}
-                    className="flex-1 min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
+            <CollapsibleSection
+              title="ธีมสำเร็จรูปและธีมที่บันทึกไว้"
+              summary={
+                QUOTATION_DESIGN_PRESETS.find(
+                  (p) => p.id === activeDesign.presetId
+                )?.name || 'ธีมปรับแต่งเอง'
+              }
+              icon={<Palette className="w-4 h-4" />}
+              isOpen={showDesignThemes}
+              onToggle={() => setShowDesignThemes((v) => !v)}
+            >
+              <div className="space-y-4">
+                <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={handleSaveNamedTheme}
-                    className="btn-gold-copper min-h-[42px] px-3.5 py-2 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    onClick={() => {
+                      updateDesign({ ...DEFAULT_QUOTATION_DESIGN });
+                      onNotify('คืนค่าดีไซน์ใบเสนอราคาเริ่มต้นแล้ว');
+                    }}
+                    className="min-h-[36px] px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Save className="w-3.5 h-3.5" />
-                    บันทึกธีม
+                    <RotateCcw className="w-3 h-3" />
+                    <span>คืนค่าดีไซน์เริ่มต้น</span>
                   </button>
                 </div>
 
-                {(settings.savedDesigns || []).length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      ธีมส่วนตัวที่บันทึกไว้
-                    </div>
-                    <div className="space-y-1.5">
-                      {(settings.savedDesigns || []).map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updateDesign({ ...item.design, presetId: item.id });
-                              onNotify(`ใช้ธีม "${item.name}" แล้ว`);
-                            }}
-                            className="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer"
-                          >
-                            <span
-                              className="w-4 h-4 rounded-full shrink-0 border border-slate-300"
-                              style={{ backgroundColor: item.design.primaryColor }}
-                            />
-                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                              {item.name}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateSettings((prev) => ({
-                                ...prev,
-                                savedDesigns: (prev.savedDesigns || []).filter(
-                                  (d) => d.id !== item.id
-                                ),
-                              }))
-                            }
-                            className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                            aria-label="ลบธีมที่บันทึก"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {QUOTATION_DESIGN_PRESETS.map((preset) => {
+                    const isActive = activeDesign.presetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => updateDesign({ ...preset.design })}
+                        className={`min-h-[44px] p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer ${
+                          isActive
+                            ? 'bg-slate-950 dark:bg-[#162652] text-white border-amber-400 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                        }`}
+                      >
+                        <span className="flex items-center gap-0.5 shrink-0">
+                          <span
+                            className="w-4 h-4 rounded-full border border-white/40"
+                            style={{ backgroundColor: preset.design.primaryColor }}
+                          />
+                          <span
+                            className="w-4 h-4 rounded-full border border-white/40 -ml-1.5"
+                            style={{ backgroundColor: preset.design.tableHeaderBgColor }}
+                          />
+                        </span>
+                        <span className="text-xs font-bold truncate">
+                          {preset.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            {/* Color Customization Pickers */}
-            <div className="card-premium rounded-2xl p-4 sm:p-5 space-y-4">
-              <h3 className="text-sm font-extrabold text-slate-950 dark:text-white">
-                ปรับแต่งสีใบเสนอราคา
-              </h3>
+                {/* Save Current Theme as Named Preset */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    บันทึกธีมปัจจุบันไว้ใช้ครั้งต่อไป
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={themeSaveName}
+                      placeholder="ตั้งชื่อธีม เช่น ธีมโชว์รูมหลัก"
+                      onChange={(e) => setThemeSaveName(e.target.value)}
+                      className="flex-1 min-h-[44px] px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveNamedTheme}
+                      className="btn-gold-copper min-h-[44px] px-3.5 py-2 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>บันทึกธีม</span>
+                    </button>
+                  </div>
+
+                  {(settings.savedDesigns || []).length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        ธีมส่วนตัวที่บันทึกไว้
+                      </div>
+                      <div className="space-y-1.5">
+                        {(settings.savedDesigns || []).map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateDesign({ ...item.design, presetId: item.id });
+                                onNotify(`ใช้ธีม "${item.name}" แล้ว`);
+                              }}
+                              className="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer"
+                            >
+                              <span
+                                className="w-4 h-4 rounded-full shrink-0 border border-slate-300"
+                                style={{ backgroundColor: item.design.primaryColor }}
+                              />
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {item.name}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateSettings((prev) => ({
+                                  ...prev,
+                                  savedDesigns: (prev.savedDesigns || []).filter(
+                                    (d) => d.id !== item.id
+                                  ),
+                                }))
+                              }
+                              className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                              aria-label="ลบธีมที่บันทึก"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CollapsibleSection>
+
+            {/* Color Customization Pickers (Collapsible) */}
+            <CollapsibleSection
+              title="ปรับแต่งสีใบเสนอราคา"
+              summary={`สีหลัก ${activeDesign.primaryColor} · พื้นหลัง ${activeDesign.backgroundColor}`}
+              isOpen={showDesignColors}
+              onToggle={() => setShowDesignColors((v) => !v)}
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(
                   [
@@ -599,216 +619,232 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </CollapsibleSection>
 
-            {/* Typography & Font Size */}
-            <div className="card-premium rounded-2xl p-4 sm:p-5 space-y-4">
-              <h3 className="text-sm font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
-                <Type className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                รูปแบบและขนาดตัวอักษร
-              </h3>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  เลือกรูปแบบตัวอักษร (Font)
-                </label>
-                <div className="grid grid-cols-1 gap-2">
-                  {QUOTATION_FONT_OPTIONS.map((fontOpt) => {
-                    const active = activeDesign.fontFamily === fontOpt.id;
-                    return (
-                      <button
-                        key={fontOpt.id}
-                        type="button"
-                        onClick={() =>
-                          updateDesign({
-                            fontFamily: fontOpt.id as QuotationFontFamily,
-                          })
-                        }
-                        style={{ fontFamily: `'${fontOpt.id}', sans-serif` }}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                          active
-                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
-                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-sm font-bold">{fontOpt.label}</div>
-                          <div
-                            className={`text-[11px] ${
-                              active
-                                ? 'text-slate-300'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {fontOpt.desc}
+            {/* Typography & Font Size (Collapsible) */}
+            <CollapsibleSection
+              title="รูปแบบและขนาดตัวอักษร"
+              summary={`${activeDesign.fontFamily} · ${
+                activeDesign.fontSizeMode === 'auto'
+                  ? `Auto (${activeDesign.fontSizePx} px)`
+                  : `${activeDesign.fontSizePx} px`
+              }`}
+              icon={<Type className="w-4 h-4" />}
+              isOpen={showDesignTypography}
+              onToggle={() => setShowDesignTypography((v) => !v)}
+            >
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    เลือกรูปแบบตัวอักษร (Font)
+                  </label>
+                  <div className="grid grid-cols-1 gap-2">
+                    {QUOTATION_FONT_OPTIONS.map((fontOpt) => {
+                      const active = activeDesign.fontFamily === fontOpt.id;
+                      return (
+                        <button
+                          key={fontOpt.id}
+                          type="button"
+                          onClick={() =>
+                            updateDesign({
+                              fontFamily: fontOpt.id as QuotationFontFamily,
+                            })
+                          }
+                          style={{ fontFamily: `'${fontOpt.id}', sans-serif` }}
+                          className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                            active
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                              : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-sm font-bold">{fontOpt.label}</div>
+                            <div
+                              className={`text-[11px] ${
+                                active
+                                  ? 'text-slate-300'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {fontOpt.desc}
+                            </div>
                           </div>
-                        </div>
-                        {active && <Check className="w-4 h-4 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    ขนาดตัวอักษรพื้นฐาน (สำหรับมือถือและ LINE)
-                  </label>
-                  <span className="text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300">
-                    {activeDesign.fontSizeMode === 'auto'
-                      ? `Auto (${activeDesign.fontSizePx} px)`
-                      : `${activeDesign.fontSizePx} px`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={12}
-                  max={17}
-                  step={1}
-                  value={activeDesign.fontSizePx}
-                  onChange={(e) => {
-                    const px = Number(e.target.value) || 15;
-                    updateDesign({
-                      fontSizePx: px,
-                      fontSizeMode:
-                        px >= 16 ? 'xlarge' : px >= 15 ? 'large' : 'medium',
-                    });
-                  }}
-                  className="w-full accent-amber-500 cursor-pointer"
-                />
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { mode: 'auto' as const, px: 15, label: 'Auto' },
-                    { mode: 'medium' as const, px: 14, label: 'กลาง (14)' },
-                    { mode: 'large' as const, px: 15, label: 'ใหญ่ (15)' },
-                    { mode: 'xlarge' as const, px: 16, label: 'ใหญ่มาก (16)' },
-                  ].map((s) => {
-                    const isActive =
-                      s.mode === 'auto'
-                        ? activeDesign.fontSizeMode === 'auto'
-                        : activeDesign.fontSizeMode !== 'auto' &&
-                          activeDesign.fontSizePx === s.px;
-                    return (
-                      <button
-                        key={s.mode}
-                        type="button"
-                        onClick={() =>
-                          updateDesign({
-                            fontSizePx: s.px,
-                            fontSizeMode: s.mode,
-                          })
-                        }
-                        className={`min-h-[36px] py-1 px-2 text-xs font-semibold rounded-lg border cursor-pointer ${
-                          isActive
-                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {s.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Logo Upload & Position */}
-            <div className="card-premium rounded-2xl p-4 sm:p-5 space-y-4">
-              <h3 className="text-sm font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                โลโก้บริษัท / โชว์รูม และตำแหน่งโลโก้
-              </h3>
-
-              <div className="flex items-center gap-3">
-                {settings.showroom.logoUrl ? (
-                  <img
-                    src={settings.showroom.logoUrl}
-                    alt={settings.showroom.showroomName}
-                    referrerPolicy="no-referrer"
-                    className="w-14 h-14 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-[11px] text-slate-400 shrink-0">
-                    ไม่มีโลโก้
+                          {active && <Check className="w-4 h-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
+                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <label className="min-h-[40px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    เพิ่ม/เปลี่ยนโลโก้
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleLogoUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateSettings((prev) => ({
-                        ...prev,
-                        showroom: {
-                          ...prev.showroom,
-                          logoUrl: JIN_MOTOR_LOGO_PATH,
-                        },
-                      }));
-                      onNotify('ใช้โลโก้ JIN MOTOR เริ่มต้นแล้ว');
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      ขนาดตัวอักษรพื้นฐาน (สำหรับมือถือและ LINE)
+                    </label>
+                    <span className="text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300">
+                      {activeDesign.fontSizeMode === 'auto'
+                        ? `Auto (${activeDesign.fontSizePx} px)`
+                        : `${activeDesign.fontSizePx} px`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={12}
+                    max={17}
+                    step={1}
+                    value={activeDesign.fontSizePx}
+                    onChange={(e) => {
+                      const px = Number(e.target.value) || 15;
+                      updateDesign({
+                        fontSizePx: px,
+                        fontSizeMode:
+                          px >= 16 ? 'xlarge' : px >= 15 ? 'large' : 'medium',
+                      });
                     }}
-                    className="min-h-[40px] px-3 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer"
-                  >
-                    โลโก้เดิม
-                  </button>
-                  {settings.showroom.logoUrl && (
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { mode: 'auto' as const, px: 15, label: 'Auto' },
+                      { mode: 'medium' as const, px: 14, label: 'กลาง (14)' },
+                      { mode: 'large' as const, px: 15, label: 'ใหญ่ (15)' },
+                      { mode: 'xlarge' as const, px: 16, label: 'ใหญ่มาก (16)' },
+                    ].map((s) => {
+                      const isActive =
+                        s.mode === 'auto'
+                          ? activeDesign.fontSizeMode === 'auto'
+                          : activeDesign.fontSizeMode !== 'auto' &&
+                            activeDesign.fontSizePx === s.px;
+                      return (
+                        <button
+                          key={s.mode}
+                          type="button"
+                          onClick={() =>
+                            updateDesign({
+                              fontSizePx: s.px,
+                              fontSizeMode: s.mode,
+                            })
+                          }
+                          className={`min-h-[38px] py-1 px-2 text-xs font-semibold rounded-lg border whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </CollapsibleSection>
+
+            {/* Logo Upload & Position (Collapsible) */}
+            <CollapsibleSection
+              title="โลโก้บริษัท / โชว์รูม และตำแหน่งโลโก้"
+              summary={`ตำแหน่ง: ${
+                activeDesign.logoPosition === 'center'
+                  ? 'กึ่งกลาง'
+                  : activeDesign.logoPosition === 'right'
+                  ? 'ชิดขวา'
+                  : 'ชิดซ้าย'
+              }${settings.showroom.logoUrl ? ' · แสดงโลโก้' : ' · ซ่อนโลโก้'}`}
+              icon={<ImageIcon className="w-4 h-4" />}
+              isOpen={showDesignLogo}
+              onToggle={() => setShowDesignLogo((v) => !v)}
+            >
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  {settings.showroom.logoUrl ? (
+                    <img
+                      src={settings.showroom.logoUrl}
+                      alt={settings.showroom.showroomName}
+                      referrerPolicy="no-referrer"
+                      className="w-14 h-14 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-[11px] text-slate-400 shrink-0">
+                      ไม่มีโลโก้
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <label className="min-h-[42px] px-3 py-2 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] text-amber-300 rounded-xl inline-flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>เพิ่ม/เปลี่ยนโลโก้</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoUpload}
+                        className="hidden"
+                      />
+                    </label>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         onUpdateSettings((prev) => ({
                           ...prev,
-                          showroom: { ...prev.showroom, logoUrl: '' },
-                        }))
-                      }
-                      className="min-h-[40px] px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded-xl cursor-pointer"
+                          showroom: {
+                            ...prev.showroom,
+                            logoUrl: JIN_MOTOR_LOGO_PATH,
+                          },
+                        }));
+                        onNotify('ใช้โลโก้ JIN MOTOR เริ่มต้นแล้ว');
+                      }}
+                      className="min-h-[42px] px-3 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer"
                     >
-                      ซ่อนโลโก้
+                      โลโก้เดิม
                     </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  ตำแหน่งโลโก้บนหัวกระดาษ
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: 'left', label: 'ชิดซ้าย' },
-                      { id: 'center', label: 'กึ่งกลาง' },
-                      { id: 'right', label: 'ชิดขวา' },
-                    ] as { id: LogoPosition; label: string }[]
-                  ).map((pos) => {
-                    const active = activeDesign.logoPosition === pos.id;
-                    return (
+                    {settings.showroom.logoUrl && (
                       <button
-                        key={pos.id}
                         type="button"
-                        onClick={() => updateDesign({ logoPosition: pos.id })}
-                        className={`min-h-[42px] py-2 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          active
-                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-xs'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
-                        }`}
+                        onClick={() =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            showroom: { ...prev.showroom, logoUrl: '' },
+                          }))
+                        }
+                        className="min-h-[42px] px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded-xl cursor-pointer"
                       >
-                        {pos.label}
+                        ซ่อนโลโก้
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    ตำแหน่งโลโก้บนหัวกระดาษ
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'left', label: 'ชิดซ้าย' },
+                        { id: 'center', label: 'กึ่งกลาง' },
+                        { id: 'right', label: 'ชิดขวา' },
+                      ] as { id: LogoPosition; label: string }[]
+                    ).map((pos) => {
+                      const active = activeDesign.logoPosition === pos.id;
+                      return (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() => updateDesign({ logoPosition: pos.id })}
+                          className={`min-h-[42px] py-2 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60 shadow-xs'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                          }`}
+                        >
+                          {pos.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
+            </CollapsibleSection>
           </div>
 
           {/* Right: Real-Time Live Quotation Preview */}
@@ -1051,10 +1087,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={addNewTrim}
-              className="px-3.5 py-2 text-xs font-semibold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-white dark:text-amber-300 border border-transparent dark:border-amber-400/35 rounded-lg inline-flex items-center gap-1.5 self-start whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-white dark:text-amber-300 border border-transparent dark:border-amber-400/35 rounded-xl inline-flex items-center gap-1.5 self-start whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              เพิ่มรุ่นรถใหม่
+              <Plus className="w-4 h-4 text-[#D97706] dark:text-[#FBBF24]" />
+              <span>เพิ่มเติม (รุ่นรถใหม่)</span>
             </button>
           </div>
 
@@ -1209,220 +1245,234 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                ส่วนลดดอกเบี้ยเมื่อชำระงวดแรกวันรับรถ (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={5}
-                step={0.01}
-                value={settings.earlyPaymentDiscount}
-                onChange={(e) =>
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    earlyPaymentDiscount: Math.max(
-                      0,
-                      Number(e.target.value) || 0
-                    ),
-                  }))
-                }
-                className="w-full max-w-xs px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-              />
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    ค่าเริ่มต้นส่วนลดดอกเบี้ยพิเศษ (จำอัตโนมัติ)
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    เปิดใช้งานและกรอกไว้ล่วงหน้าในทุกใบเสนอราคาใหม่โดยไม่ต้องกดซ้ำ
-                  </div>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.defaultSpecialInterestDiscount?.enabled)}
-                    onChange={(e) =>
-                      onUpdateSettings((prev) => ({
-                        ...prev,
-                        defaultSpecialInterestDiscount: {
-                          enabled: e.target.checked,
-                          label: prev.defaultSpecialInterestDiscount?.label || '',
-                          customBaseRate:
-                            prev.defaultSpecialInterestDiscount?.customBaseRate ??
-                            null,
-                          mode:
-                            prev.defaultSpecialInterestDiscount?.mode ||
-                            'discount_rate',
-                          discountRate:
-                            prev.defaultSpecialInterestDiscount?.discountRate ?? 0,
-                          targetRate:
-                            prev.defaultSpecialInterestDiscount?.targetRate ?? null,
-                        },
-                      }))
-                    }
-                    className="w-4 h-4 accent-amber-500 rounded"
-                  />
-                  เปิดจำอัตโนมัติ
+          <CollapsibleSection
+            variant="subtle"
+            title="ตั้งค่าส่วนลดดอกเบี้ยเริ่มต้น (วันรับรถ & ดอกเบี้ยพิเศษ)"
+            summary={`ลดงวดแรกวันรับรถ ${settings.earlyPaymentDiscount}% · ${
+              settings.defaultSpecialInterestDiscount?.enabled
+                ? `ดอกเบี้ยพิเศษเริ่มต้น: ${
+                    settings.defaultSpecialInterestDiscount.label || 'เปิดใช้งาน'
+                  }`
+                : 'ยังไม่เปิดดอกเบี้ยพิเศษอัตโนมัติ'
+            }`}
+            isOpen={showRateDiscounts}
+            onToggle={() => setShowRateDiscounts((v) => !v)}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <div className="p-4 rounded-xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  ส่วนลดดอกเบี้ยเมื่อชำระงวดแรกวันรับรถ (%)
                 </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={5}
+                  step={0.01}
+                  value={settings.earlyPaymentDiscount}
+                  onChange={(e) =>
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      earlyPaymentDiscount: Math.max(
+                        0,
+                        Number(e.target.value) || 0
+                      ),
+                    }))
+                  }
+                  className="w-full max-w-xs min-h-[44px] px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
               </div>
 
-              {settings.defaultSpecialInterestDiscount?.enabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      ข้อความ / ชื่อรายการ
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.defaultSpecialInterestDiscount?.label || ''}
-                      placeholder="เช่น ส่วนลดดอกเบี้ยพิเศษ"
-                      onChange={(e) =>
-                        onUpdateSettings((prev) => ({
-                          ...prev,
-                          defaultSpecialInterestDiscount: {
-                            ...(prev.defaultSpecialInterestDiscount || {
-                              enabled: true,
-                              label: '',
-                              customBaseRate: null,
-                              mode: 'discount_rate',
-                              discountRate: 0,
-                              targetRate: null,
-                            }),
-                            label: e.target.value,
-                          },
-                        }))
-                      }
-                      className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
+              <div className="p-4 rounded-xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      รูปแบบคำนวณ
-                    </label>
-                    <select
-                      value={
-                        settings.defaultSpecialInterestDiscount?.mode ||
-                        'discount_rate'
-                      }
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      ค่าเริ่มต้นส่วนลดดอกเบี้ยพิเศษ (จำอัตโนมัติ)
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      เปิดใช้งานและกรอกไว้ล่วงหน้าในทุกใบเสนอราคาใหม่โดยไม่ต้องกดซ้ำ
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.defaultSpecialInterestDiscount?.enabled)}
                       onChange={(e) =>
                         onUpdateSettings((prev) => ({
                           ...prev,
                           defaultSpecialInterestDiscount: {
-                            ...(prev.defaultSpecialInterestDiscount || {
-                              enabled: true,
-                              label: '',
-                              customBaseRate: null,
-                              mode: 'discount_rate',
-                              discountRate: 0,
-                              targetRate: null,
-                            }),
+                            enabled: e.target.checked,
+                            label: prev.defaultSpecialInterestDiscount?.label || '',
+                            customBaseRate:
+                              prev.defaultSpecialInterestDiscount?.customBaseRate ??
+                              null,
                             mode:
-                              e.target.value === 'target_rate'
-                                ? 'target_rate'
-                                : 'discount_rate',
+                              prev.defaultSpecialInterestDiscount?.mode ||
+                              'discount_rate',
+                            discountRate:
+                              prev.defaultSpecialInterestDiscount?.discountRate ?? 0,
+                            targetRate:
+                              prev.defaultSpecialInterestDiscount?.targetRate ?? null,
                           },
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    >
-                      <option value="discount_rate">ลดดอกเบี้ย (%)</option>
-                      <option value="target_rate">กำหนดดอกเบี้ยหลังลด (%)</option>
-                    </select>
-                  </div>
+                      className="w-4 h-4 accent-amber-500 rounded"
+                    />
+                    เปิดจำอัตโนมัติ
+                  </label>
+                </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      ดอกเบี้ยก่อนลด (เว้นว่าง=ตามตาราง)
-                    </label>
-                    <input
-                      type="number"
-                      step={0.01}
-                      min={0}
-                      placeholder="ตามตาราง"
-                      value={
-                        settings.defaultSpecialInterestDiscount?.customBaseRate ??
-                        ''
-                      }
-                      onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        const parsed = raw === '' ? null : Math.max(0, Number(raw));
-                        if (parsed !== null && Number.isNaN(parsed)) return;
-                        onUpdateSettings((prev) => ({
-                          ...prev,
-                          defaultSpecialInterestDiscount: {
-                            ...(prev.defaultSpecialInterestDiscount || {
+                {settings.defaultSpecialInterestDiscount?.enabled && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        ข้อความ / ชื่อรายการ
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.defaultSpecialInterestDiscount?.label || ''}
+                        placeholder="เช่น ส่วนลดดอกเบี้ยพิเศษ"
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            defaultSpecialInterestDiscount: {
+                              ...(prev.defaultSpecialInterestDiscount || {
+                                enabled: true,
+                                label: '',
+                                customBaseRate: null,
+                                mode: 'discount_rate',
+                                discountRate: 0,
+                                targetRate: null,
+                              }),
+                              label: e.target.value,
+                            },
+                          }))
+                        }
+                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        รูปแบบคำนวณ
+                      </label>
+                      <select
+                        value={
+                          settings.defaultSpecialInterestDiscount?.mode ||
+                          'discount_rate'
+                        }
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            defaultSpecialInterestDiscount: {
+                              ...(prev.defaultSpecialInterestDiscount || {
+                                enabled: true,
+                                label: '',
+                                customBaseRate: null,
+                                mode: 'discount_rate',
+                                discountRate: 0,
+                                targetRate: null,
+                              }),
+                              mode:
+                                e.target.value === 'target_rate'
+                                  ? 'target_rate'
+                                  : 'discount_rate',
+                            },
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        <option value="discount_rate">ลดดอกเบี้ย (%)</option>
+                        <option value="target_rate">กำหนดดอกเบี้ยหลังลด (%)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        ดอกเบี้ยก่อนลด (เว้นว่าง=ตามตาราง)
+                      </label>
+                      <input
+                        type="number"
+                        step={0.01}
+                        min={0}
+                        placeholder="ตามตาราง"
+                        value={
+                          settings.defaultSpecialInterestDiscount?.customBaseRate ??
+                          ''
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          const parsed = raw === '' ? null : Math.max(0, Number(raw));
+                          if (parsed !== null && Number.isNaN(parsed)) return;
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            defaultSpecialInterestDiscount: {
+                              ...(prev.defaultSpecialInterestDiscount || {
+                                enabled: true,
+                                label: '',
+                                customBaseRate: null,
+                                mode: 'discount_rate',
+                                discountRate: 0,
+                                targetRate: null,
+                              }),
+                              customBaseRate: parsed,
+                            },
+                          }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {settings.defaultSpecialInterestDiscount?.mode ===
+                        'target_rate'
+                          ? 'ดอกเบี้ยหลังลด (%)'
+                          : 'ส่วนลดดอกเบี้ย (%)'}
+                      </label>
+                      <input
+                        type="number"
+                        step={0.01}
+                        min={0}
+                        value={
+                          settings.defaultSpecialInterestDiscount?.mode ===
+                          'target_rate'
+                            ? settings.defaultSpecialInterestDiscount?.targetRate ??
+                              ''
+                            : settings.defaultSpecialInterestDiscount
+                                ?.discountRate ?? 0
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          const num = raw === '' ? 0 : Math.max(0, Number(raw));
+                          if (Number.isNaN(num)) return;
+                          onUpdateSettings((prev) => {
+                            const cur = prev.defaultSpecialInterestDiscount || {
                               enabled: true,
                               label: '',
                               customBaseRate: null,
-                              mode: 'discount_rate',
+                              mode: 'discount_rate' as const,
                               discountRate: 0,
                               targetRate: null,
-                            }),
-                            customBaseRate: parsed,
-                          },
-                        }));
-                      }}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
+                            };
+                            return {
+                              ...prev,
+                              defaultSpecialInterestDiscount:
+                                cur.mode === 'target_rate'
+                                  ? {
+                                      ...cur,
+                                      targetRate: raw === '' ? null : num,
+                                    }
+                                  : { ...cur, discountRate: num },
+                            };
+                          });
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      />
+                    </div>
                   </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      {settings.defaultSpecialInterestDiscount?.mode ===
-                      'target_rate'
-                        ? 'ดอกเบี้ยหลังลด (%)'
-                        : 'ส่วนลดดอกเบี้ย (%)'}
-                    </label>
-                    <input
-                      type="number"
-                      step={0.01}
-                      min={0}
-                      value={
-                        settings.defaultSpecialInterestDiscount?.mode ===
-                        'target_rate'
-                          ? settings.defaultSpecialInterestDiscount?.targetRate ??
-                            ''
-                          : settings.defaultSpecialInterestDiscount
-                              ?.discountRate ?? 0
-                      }
-                      onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        const num = raw === '' ? 0 : Math.max(0, Number(raw));
-                        if (Number.isNaN(num)) return;
-                        onUpdateSettings((prev) => {
-                          const cur = prev.defaultSpecialInterestDiscount || {
-                            enabled: true,
-                            label: '',
-                            customBaseRate: null,
-                            mode: 'discount_rate' as const,
-                            discountRate: 0,
-                            targetRate: null,
-                          };
-                          return {
-                            ...prev,
-                            defaultSpecialInterestDiscount:
-                              cur.mode === 'target_rate'
-                                ? {
-                                    ...cur,
-                                    targetRate: raw === '' ? null : num,
-                                  }
-                                : { ...cur, discountRate: num },
-                          };
-                        });
-                      }}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                    />
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          </div>
+          </CollapsibleSection>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
@@ -1475,197 +1525,196 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Tab 4: Benefits, Freebies & Delivery Defaults */}
       {activeTab === 'benefits' && (
-        <div className="space-y-6">
-          {/* Model Benefits Editor */}
+        <div className="space-y-5">
+          {/* Model Benefits Editor (Collapsible) */}
           {selectedBenefitTrim && (
-            <div className="card-premium rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div>
-                  <h2 className="text-base font-bold text-slate-950 dark:text-white">
-                    แก้ไขสิทธิประโยชน์รายรุ่น
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    เลือกรุ่นรถที่ต้องการแก้ไขรายละเอียดแพ็กเกจ
-                  </p>
+            <CollapsibleSection
+              title={`แก้ไขสิทธิประโยชน์รายรุ่น (${selectedBenefitTrim.modelName})`}
+              subtitle={selectedBenefitTrim.packageTitle}
+              summary={`${selectedBenefitTrim.trimName} · เพิ่มเติม ${selectedBenefitTrim.benefits.extraItems.length} รายการ`}
+              isOpen={showModelBenefits}
+              onToggle={() => setShowModelBenefits((v) => !v)}
+            >
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    เลือกรุ่นรถที่ต้องการแก้ไขรายละเอียดแพ็กเกจ:
+                  </span>
+                  <select
+                    value={selectedBenefitTrim.id}
+                    onChange={(e) => setEditingTrimId(e.target.value)}
+                    className="min-h-[44px] px-3.5 py-2 text-sm font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  >
+                    {settings.trims.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.modelName} — {t.trimName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select
-                  value={selectedBenefitTrim.id}
-                  onChange={(e) => setEditingTrimId(e.target.value)}
-                  className="px-3.5 py-2 text-sm font-medium bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                >
-                  {settings.trims.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.modelName} — {t.trimName}
-                    </option>
-                  ))}
-                </select>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    ชื่อแพ็กเกจ (เช่น NEVO Care / Premium Care)
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.packageTitle}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        packageTitle: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    ประกันภัยชั้น 1 และ พ.ร.บ.
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.insuranceAndAct}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          insuranceAndAct: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    โฮมชาร์จเจอร์
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.homeCharger}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          homeCharger: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    รับประกันตัวรถ
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.vehicleWarranty}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          vehicleWarranty: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    รับประกันแบตเตอรี่
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.batteryWarranty}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          batteryWarranty: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Lifetime Battery Warranty
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.lifetimeBatteryWarranty}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          lifetimeBatteryWarranty: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    บริการช่วยเหลือฉุกเฉิน
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedBenefitTrim.benefits.roadsideAssistance}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          roadsideAssistance: e.target.value,
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    สิทธิประโยชน์เพิ่มเติม (แยกบรรทัดละ 1 รายการ)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={selectedBenefitTrim.benefits.extraItems.join('\n')}
-                    onChange={(e) =>
-                      updateTrim(selectedBenefitTrim.id, {
-                        benefits: {
-                          ...selectedBenefitTrim.benefits,
-                          extraItems: e.target.value
-                            .split('\n')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        },
-                      })
-                    }
-                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      ชื่อแพ็กเกจ (เช่น NEVO Care / Premium Care)
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.packageTitle}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          packageTitle: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      ประกันภัยชั้น 1 และ พ.ร.บ.
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.insuranceAndAct}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            insuranceAndAct: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      โฮมชาร์จเจอร์
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.homeCharger}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            homeCharger: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      รับประกันตัวรถ
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.vehicleWarranty}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            vehicleWarranty: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      รับประกันแบตเตอรี่
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.batteryWarranty}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            batteryWarranty: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Lifetime Battery Warranty
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.lifetimeBatteryWarranty}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            lifetimeBatteryWarranty: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      บริการช่วยเหลือฉุกเฉิน
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedBenefitTrim.benefits.roadsideAssistance}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            roadsideAssistance: e.target.value,
+                          },
+                        })
+                      }
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      สิทธิประโยชน์เพิ่มเติม (แยกบรรทัดละ 1 รายการ)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={selectedBenefitTrim.benefits.extraItems.join('\n')}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          benefits: {
+                            ...selectedBenefitTrim.benefits,
+                            extraItems: e.target.value
+                              .split('\n')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          },
+                        })
+                      }
+                      className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            </CollapsibleSection>
           )}
 
           {/* Freebies & Delivery Defaults */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="card-premium rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                  รายการของแถมและโปรโมชั่นตัวเลือกด่วน
-                </h3>
-                <button
-                  type="button"
-                  onClick={addFreebiePreset}
-                  className="px-3 py-1.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-white dark:text-amber-300 border border-transparent dark:border-amber-400/35 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  เพิ่มรายการ
-                </button>
-              </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            <CollapsibleSection
+              title="รายการของแถมและโปรโมชั่นตัวเลือกด่วน"
+              summary={`ทั้งหมด ${settings.freebiePresets.length} รายการ (เลือกเริ่มต้น ${
+                settings.freebiePresets.filter((f) => f.defaultChecked).length
+              })`}
+              isOpen={showFreebiePresets}
+              onToggle={() => setShowFreebiePresets((v) => !v)}
+              actionLabel="เพิ่มเติม"
+              onAction={addFreebiePreset}
+            >
               <div className="space-y-2.5">
                 {settings.freebiePresets.map((item) => (
                   <div key={item.id} className="flex items-center gap-2">
@@ -1698,7 +1747,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           ),
                         }))
                       }
-                      className="flex-1 px-3 py-1.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      className="flex-1 min-h-[40px] px-3 py-1.5 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                     />
                     <button
                       type="button"
@@ -1710,7 +1759,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           ),
                         }))
                       }
-                      className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                      className="min-w-[38px] min-h-[38px] p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center justify-center rounded-lg cursor-pointer"
                       aria-label="ลบรายการ"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1718,12 +1767,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
+            </CollapsibleSection>
 
-            <div className="card-premium rounded-2xl p-5 sm:p-6 space-y-4">
-              <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                ค่าใช้จ่ายวันรับรถเริ่มต้น
-              </h3>
+            <CollapsibleSection
+              title="ค่าใช้จ่ายวันรับรถเริ่มต้น"
+              summary={`จดทะเบียน ${settings.deliveryDefaults.registrationFee.toLocaleString()} · มัดจำป้ายแดง ${settings.deliveryDefaults.redPlateDeposit.toLocaleString()} · เงินจอง ${settings.deliveryDefaults.bookingDeposit.toLocaleString()} ฿`}
+              isOpen={showDeliveryDefaults}
+              onToggle={() => setShowDeliveryDefaults((v) => !v)}
+            >
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1746,7 +1797,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         },
                       }))
                     }
-                    className="w-full px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
                 <div>
@@ -1770,7 +1821,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         },
                       }))
                     }
-                    className="w-full px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
                 <div>
@@ -1794,11 +1845,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         },
                       }))
                     }
-                    className="w-full px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono-num bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
               </div>
-            </div>
+            </CollapsibleSection>
           </div>
         </div>
       )}
