@@ -678,6 +678,11 @@ export async function buildPaymentComparisonCanvasImage(
     blob,
     filename: `เปรียบเทียบค่างวด_${safeModel}.${ext}`,
     mimeType,
+    width: canvas.width,
+    height: canvas.height,
+    pageNumber: 1,
+    totalPages: 1,
+    pageLabel: 'ตารางเปรียบเทียบ',
   };
 }
 
@@ -1165,5 +1170,10 @@ export async function buildTwoQuoteComparisonCanvasImage(
     blob,
     filename: `${safeBase}.${ext}`,
     mimeType,
+    width: canvas.width,
+    height: canvas.height,
+    pageNumber: 1,
+    totalPages: 1,
+    pageLabel: 'เปรียบเทียบ 2 รุ่น',
   };
 }

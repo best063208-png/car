@@ -3,6 +3,8 @@ import {
   CalculatedQuote,
   DealerSettings,
   QuotationDesignConfig,
+  QuotationDetailMode,
+  QuotationFontSizeMode,
   QuoteState,
 } from '../types/dealer';
 import { ExportImageFormat } from './exportQuote';
@@ -14,6 +16,9 @@ export interface BuildQuotationCanvasParams {
   calc: CalculatedQuote;
   format?: ExportImageFormat;
   designOverride?: QuotationDesignConfig;
+  detailMode?: QuotationDetailMode;
+  fontSizeMode?: QuotationFontSizeMode;
+  autoSplitPages?: boolean;
 }
 
 export interface QuotationCanvasResult {
@@ -21,6 +26,35 @@ export interface QuotationCanvasResult {
   blob: Blob;
   filename: string;
   mimeType: string;
+  width: number;
+  height: number;
+  pageNumber: number;
+  totalPages: number;
+  pageLabel: string;
+}
+
+export function resolveEffectiveBaseFontPx(
+  fontSizeMode: QuotationFontSizeMode | undefined,
+  configuredPx: number | undefined,
+  detailMode: QuotationDetailMode
+): number {
+  const safeConfigured = Math.min(18, Math.max(12, Number(configuredPx) || 15));
+  switch (fontSizeMode) {
+    case 'medium':
+      return 14;
+    case 'large':
+      return 15.5;
+    case 'xlarge':
+      return 17;
+    case 'auto': {
+      // Auto mobile-first font scale: keeps Thai digits & labels effortless to read on LINE without zooming
+      if (detailMode === 'compact') return 16;
+      if (detailMode === 'full') return 15;
+      return Math.max(15.5, safeConfigured);
+    }
+    default:
+      return safeConfigured;
+  }
 }
 
 function hexLuminance(hex: string): number {
@@ -84,6 +118,25 @@ function drawRoundedRectPath(
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
   ctx.closePath();
+}
+
+async function ensureThaiFontsLoaded(fontFamily: string): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  try {
+    await Promise.all([
+      document.fonts.ready,
+      document.fonts.load(`400 28px "${fontFamily}"`),
+      document.fonts.load(`500 28px "${fontFamily}"`),
+      document.fonts.load(`600 28px "${fontFamily}"`),
+      document.fonts.load(`700 32px "${fontFamily}"`),
+      document.fonts.load(`800 44px "${fontFamily}"`),
+      document.fonts.load('600 28px "Noto Sans Thai"'),
+      document.fonts.load('800 44px "Noto Sans Thai"'),
+      document.fonts.load('600 28px "Sarabun"'),
+    ]);
+  } catch {
+    await document.fonts.ready.catch(() => {});
+  }
 }
 
 async function loadLogoImage(src: string): Promise<HTMLImageElement | null> {
@@ -165,7 +218,6 @@ function wrapText(
           lines.push(currentLine.trimEnd());
           currentLine = token.trimStart();
         } else {
-          // Single token wider than maxWidth: break cleanly by grapheme/char
           let chunk = '';
           for (const ch of Array.from(token)) {
             if (ctx.measureText(chunk + ch).width <= maxWidth) {
@@ -205,9 +257,50 @@ interface BulletItem {
   bold?: boolean;
 }
 
-export async function buildQuotationCanvasImage(
-  params: BuildQuotationCanvasParams
+interface RenderCardBlock {
+  id: string;
+  label: string;
+  height: number;
+  draw: (ctx: CanvasRenderingContext2D, y: number) => void;
+}
+
+async function canvasToResult(
+  canvas: HTMLCanvasElement,
+  format: ExportImageFormat,
+  filename: string,
+  pageNumber: number,
+  totalPages: number,
+  pageLabel: string
 ): Promise<QuotationCanvasResult> {
+  const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const dataUrl = canvas.toDataURL(mimeType, 0.96);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('ไม่สามารถสร้างไฟล์รูปภาพใบเสนอราคาได้'));
+      },
+      mimeType,
+      0.96
+    );
+  });
+
+  return {
+    dataUrl,
+    blob,
+    filename,
+    mimeType,
+    width: canvas.width,
+    height: canvas.height,
+    pageNumber,
+    totalPages,
+    pageLabel,
+  };
+}
+
+export async function buildQuotationCanvasPages(
+  params: BuildQuotationCanvasParams
+): Promise<QuotationCanvasResult[]> {
   const {
     settings,
     state,
@@ -223,21 +316,16 @@ export async function buildQuotationCanvasImage(
     ...(designOverride || {}),
   };
 
-  const fontStack = `"${design.fontFamily}", "Noto Sans Thai", "Prompt", "Sarabun", "Kanit", "IBM Plex Sans Thai", "Leelawadee UI", "Thonburi", "Tahoma", system-ui, sans-serif`;
+  const detailMode: QuotationDetailMode =
+    params.detailMode || design.detailMode || 'standard';
+  const fontSizeMode: QuotationFontSizeMode =
+    params.fontSizeMode || design.fontSizeMode || 'large';
+  const autoSplitPages =
+    params.autoSplitPages ?? design.autoSplitPages ?? true;
 
-  if (document.fonts) {
-    try {
-      await Promise.all([
-        document.fonts.ready,
-        document.fonts.load(`400 28px "${design.fontFamily}"`),
-        document.fonts.load(`600 28px "${design.fontFamily}"`),
-        document.fonts.load(`700 32px "${design.fontFamily}"`),
-        document.fonts.load(`800 44px "${design.fontFamily}"`),
-      ]);
-    } catch {
-      await document.fonts.ready.catch(() => {});
-    }
-  }
+  const fontStack = `"${design.fontFamily}", "Noto Sans Thai", "Sarabun", "Prompt", "Kanit", "IBM Plex Sans Thai", "Leelawadee UI", "Thonburi", "Tahoma", system-ui, sans-serif`;
+
+  await ensureThaiFontsLoaded(design.fontFamily);
 
   const isAnonymous = Boolean(state.anonymousMode);
   const selectedFreebies = settings.freebiePresets.filter((f) =>
@@ -256,7 +344,7 @@ export async function buildQuotationCanvasImage(
 
   const mutedBodyColor = isBodyDark ? 'rgba(241,245,249,0.78)' : '#475569';
   const mutedHeaderColor = isHeaderDark
-    ? 'rgba(248,250,252,0.8)'
+    ? 'rgba(248,250,252,0.82)'
     : 'rgba(15,23,42,0.72)';
   const subtleDivider = isBodyDark
     ? 'rgba(255,255,255,0.14)'
@@ -282,25 +370,27 @@ export async function buildQuotationCanvasImage(
   );
   const positiveBodyColor = isBodyDark ? '#34d399' : '#047857';
 
-  // Fixed mobile-friendly & LINE-ready 1080px portrait canvas width
+  // Fixed high-res mobile portrait canvas width (1080px for LINE sharp viewing without zoom)
   const W = 1080;
   const outerPad = 40;
   const contentW = W - outerPad * 2;
   const cardPadX = 36;
   const cardInnerW = contentW - cardPadX * 2;
 
-  // Scale relative to user's fontSizePx (default 14 -> scale 1.0)
-  const rawBase = Math.min(18, Math.max(11, Number(design.fontSizePx) || 14));
-  const scale = rawBase / 14;
+  const effectiveBase = resolveEffectiveBaseFontPx(
+    fontSizeMode,
+    design.fontSizePx,
+    detailMode
+  );
+  const scale = effectiveBase / 14;
   const fsLabel = Math.round(23 * scale);
   const fsBody = Math.round(26 * scale);
   const fsRowVal = Math.round(27 * scale);
   const fsSectionTitle = Math.round(29 * scale);
   const fsModel = Math.round(38 * scale);
-  const fsShowroom = Math.round(34 * scale);
+  const fsShowroom = Math.round(33 * scale);
   const fsHeroNum = Math.round(52 * scale);
 
-  // Prepare temporary measurement context
   const measureCanvas = document.createElement('canvas');
   measureCanvas.width = W;
   measureCanvas.height = 100;
@@ -309,7 +399,7 @@ export async function buildQuotationCanvasImage(
     throw new Error('ไม่สามารถสร้าง Canvas สำหรับใบเสนอราคาได้');
   }
 
-  // Build Data Sections
+  // Build Data Sections according to QuotationDetailMode
   const priceRows: KeyValueRow[] = [
     { label: 'ราคาปกติ', value: `${formatTHB(calc.normalPrice)} บาท` },
   ];
@@ -324,6 +414,18 @@ export async function buildQuotationCanvasImage(
       label: 'ส่วนลดราคาตัวรถ',
       value: `-${formatTHB(calc.vehicleDiscount)} บาท`,
       valueColor: positiveBodyColor,
+    });
+  }
+  if (detailMode === 'full') {
+    priceRows.push({
+      label: 'มูลค่ารถก่อน VAT 7%',
+      value: `${formatTHBDecimal(calc.priceBeforeVat)} บาท`,
+      muted: true,
+    });
+    priceRows.push({
+      label: 'ภาษีมูลค่าเพิ่ม VAT 7% (รวมในราคารถ)',
+      value: `${formatTHBDecimal(calc.carVatAmount)} บาท`,
+      muted: true,
     });
   }
   priceRows.push({
@@ -346,10 +448,33 @@ export async function buildQuotationCanvasImage(
           value: `${formatTHB(calc.netCarPrice)} บาท`,
           bold: true,
         },
+        ...(detailMode !== 'compact'
+          ? [
+              {
+                label: 'ยอดจัดไฟแนนซ์ / ดอกเบี้ย',
+                value: 'ไม่มี (0 บาท)',
+                muted: true,
+              },
+            ]
+          : []),
+      ]
+    : detailMode === 'compact'
+    ? [
         {
-          label: 'ยอดจัดไฟแนนซ์ / ดอกเบี้ย',
-          value: 'ไม่มี (0 บาท)',
-          muted: true,
+          label: `เงินดาวน์ (${calc.downPercentActual.toFixed(1)}%)`,
+          value: `${formatTHB(calc.netDownPayment)} บาท`,
+          bold: true,
+        },
+        {
+          label: 'ยอดจัดไฟแนนซ์',
+          value: `${formatTHB(calc.financeAmount)} บาท`,
+        },
+        {
+          label: `ผ่อน ${calc.tenorMonths} งวด (${calc.effectiveInterestRate.toFixed(2)}% ต่อปี)`,
+          value: `${formatTHB(calc.monthlyInstallment)} บาท/ด.`,
+          valueColor: bodyAccentColor,
+          bold: true,
+          dividerAbove: true,
         },
       ]
     : [
@@ -377,6 +502,15 @@ export async function buildQuotationCanvasImage(
           bold: true,
           dividerAbove: true,
         },
+        ...(detailMode === 'full' && calc.tableRate !== null
+          ? [
+              {
+                label: 'อัตราดอกเบี้ยตารางมาตรฐาน',
+                value: `${calc.baseInterestRate.toFixed(2)}% ต่อปี`,
+                muted: true,
+              },
+            ]
+          : []),
         {
           label: 'อัตราดอกเบี้ยสุทธิ',
           value: `${calc.effectiveInterestRate.toFixed(2)}% ต่อปี`,
@@ -387,6 +521,16 @@ export async function buildQuotationCanvasImage(
               {
                 label: calc.specialDiscountLabel,
                 value: `${calc.baseInterestRate.toFixed(2)}% → ${calc.rateAfterSpecialDiscount.toFixed(2)}%`,
+                labelColor: positiveBodyColor,
+                valueColor: positiveBodyColor,
+              },
+            ]
+          : []),
+        ...(detailMode === 'full' && calc.earlyPaymentDiscountApplied > 0
+          ? [
+              {
+                label: 'ส่วนลดดอกเบี้ยชำระงวดแรกวันรับรถ',
+                value: `-${calc.earlyPaymentDiscountApplied.toFixed(2)}% ต่อปี`,
                 labelColor: positiveBodyColor,
                 valueColor: positiveBodyColor,
               },
@@ -415,7 +559,7 @@ export async function buildQuotationCanvasImage(
       label: 'เงินดาวน์คงเหลือ',
       value: `${formatTHB(calc.netDownPayment)} บาท`,
     });
-    if (calc.downPaymentSubsidy > 0) {
+    if (calc.downPaymentSubsidy > 0 && detailMode !== 'compact') {
       deliveryRows.push({
         label: 'ค่า VAT 7% (กรณีซับดาวน์)',
         value: calc.includeVat
@@ -424,33 +568,48 @@ export async function buildQuotationCanvasImage(
       });
     }
   }
-  if (calc.registrationFee > 0) {
-    deliveryRows.push({
-      label: 'ค่าจดทะเบียน',
-      value: `${formatTHB(calc.registrationFee)} บาท`,
+  if (detailMode === 'compact') {
+    const otherFees =
+      calc.registrationFee +
+      calc.redPlateDeposit +
+      calc.firstInstallmentDueOnDelivery +
+      calc.customDeliveryTotal +
+      (!calc.isCashPurchase && calc.includeVat ? calc.subsidyVatAmount : 0);
+    if (otherFees > 0) {
+      deliveryRows.push({
+        label: 'ค่าจดทะเบียน ป้ายแดง และอื่น ๆ',
+        value: `${formatTHB(otherFees)} บาท`,
+      });
+    }
+  } else {
+    if (calc.registrationFee > 0) {
+      deliveryRows.push({
+        label: 'ค่าจดทะเบียน',
+        value: `${formatTHB(calc.registrationFee)} บาท`,
+      });
+    }
+    if (calc.redPlateDeposit > 0) {
+      deliveryRows.push({
+        label: 'ค่ามัดจำป้ายแดง (ได้คืนเมื่อรับป้ายขาว)',
+        value: `${formatTHB(calc.redPlateDeposit)} บาท`,
+      });
+    }
+    if (calc.firstInstallmentDueOnDelivery > 0) {
+      deliveryRows.push({
+        label: 'ค่างวดงวดแรก (วันรับรถ)',
+        value: `${formatTHB(calc.firstInstallmentDueOnDelivery)} บาท`,
+      });
+    }
+    calc.customDeliveryItemsParsed.forEach((item, idx) => {
+      deliveryRows.push({
+        label:
+          item.category === 'accessory'
+            ? `ค่าอุปกรณ์ตกแต่ง: ${item.label || `รายการที่ ${idx + 1}`}`
+            : item.label || `ค่าใช้จ่ายอื่น ๆ ${idx + 1}`,
+        value: `${formatTHB(item.amount)} บาท`,
+      });
     });
   }
-  if (calc.redPlateDeposit > 0) {
-    deliveryRows.push({
-      label: 'ค่ามัดจำป้ายแดง (ได้คืนเมื่อรับป้ายขาว)',
-      value: `${formatTHB(calc.redPlateDeposit)} บาท`,
-    });
-  }
-  if (calc.firstInstallmentDueOnDelivery > 0) {
-    deliveryRows.push({
-      label: 'ค่างวดงวดแรก (วันรับรถ)',
-      value: `${formatTHB(calc.firstInstallmentDueOnDelivery)} บาท`,
-    });
-  }
-  calc.customDeliveryItemsParsed.forEach((item, idx) => {
-    deliveryRows.push({
-      label:
-        item.category === 'accessory'
-          ? `ค่าอุปกรณ์ตกแต่ง: ${item.label || `รายการที่ ${idx + 1}`}`
-          : item.label || `ค่าใช้จ่ายอื่น ๆ ${idx + 1}`,
-      value: `${formatTHB(item.amount)} บาท`,
-    });
-  });
   if (calc.bookingDeposit > 0) {
     deliveryRows.push({
       label: 'หักเงินจอง',
@@ -461,18 +620,43 @@ export async function buildQuotationCanvasImage(
     });
   }
 
-  // Benefits & Freebies bullets
-  const benefitBullets: BulletItem[] = calc.enabledBenefitTexts.map((txt) => ({
+  const benefitSource =
+    detailMode === 'compact'
+      ? calc.enabledBenefitTexts.slice(0, 4)
+      : calc.enabledBenefitTexts;
+  const benefitBullets: BulletItem[] = benefitSource.map((txt) => ({
     marker: '•',
     markerColor: bodyAccentColor,
     text: txt,
   }));
+  if (detailMode === 'compact' && calc.enabledBenefitTexts.length > 4) {
+    benefitBullets.push({
+      marker: '+',
+      markerColor: positiveBodyColor,
+      text: `และสิทธิประโยชน์เพิ่มเติมอีก ${calc.enabledBenefitTexts.length - 4} รายการ`,
+      bold: true,
+    });
+  }
+
   const freebieBullets: BulletItem[] = [
-    ...selectedFreebies.map((f) => ({
+    ...(detailMode === 'compact'
+      ? selectedFreebies.slice(0, 4)
+      : selectedFreebies
+    ).map((f) => ({
       marker: '+',
       markerColor: positiveBodyColor,
       text: f.label,
     })),
+    ...(detailMode === 'compact' && selectedFreebies.length > 4
+      ? [
+          {
+            marker: '+',
+            markerColor: positiveBodyColor,
+            text: `และของแถมอื่น ๆ อีก ${selectedFreebies.length - 4} รายการ`,
+            bold: true,
+          },
+        ]
+      : []),
     ...(state.customFreebieNote.trim()
       ? [
           {
@@ -494,7 +678,8 @@ export async function buildQuotationCanvasImage(
       : []),
   ];
 
-  // Helper to measure key-value rows with multi-line wrapping labels
+  // Measurement helpers
+  const lineHBody = Math.round(fsBody * 1.44);
   const measureRowsHeight = (rows: KeyValueRow[]): number => {
     let h = 0;
     for (const row of rows) {
@@ -504,23 +689,24 @@ export async function buildQuotationCanvasImage(
       const maxLabelW = Math.max(240, cardInnerW - valW - 28);
       mCtx.font = `${row.bold ? '700' : '500'} ${fsBody}px ${fontStack}`;
       const labelLines = wrapText(mCtx, row.label, maxLabelW);
-      const lineCount = Math.max(1, labelLines.length);
-      h += lineCount * Math.round(fsBody * 1.42) + 18;
+      h += Math.max(1, labelLines.length) * lineHBody + 18;
     }
     return h;
   };
 
   const measureBulletsHeight = (items: BulletItem[]): number => {
     let h = 0;
+    const bFs = fsBody - 2;
+    const lineH = Math.round(bFs * 1.46);
     for (const item of items) {
-      mCtx.font = `${item.bold ? '600' : '400'} ${fsBody - 2}px ${fontStack}`;
-      const lines = wrapText(mCtx, item.text, cardInnerW - 34);
-      h += Math.max(1, lines.length) * Math.round((fsBody - 2) * 1.44) + 12;
+      mCtx.font = `${item.bold ? '600' : '400'} ${bFs}px ${fontStack}`;
+      const lines = wrapText(mCtx, item.text, cardInnerW - 36);
+      h += Math.max(1, lines.length) * lineH + 12;
     }
     return h;
   };
 
-  // Measure Header height
+  // Measure Header
   let headerH = 148;
   let anonTitleLines: string[] = ['ใบเสนอราคารถยนต์'];
   let anonSubLines: string[] = ['รายละเอียดราคา เงื่อนไขการชำระเงิน และสิทธิประโยชน์'];
@@ -550,47 +736,39 @@ export async function buildQuotationCanvasImage(
       mCtx.font = `600 ${fsLabel}px ${fontStack}`;
       branchLines = wrapText(mCtx, showroom.branchName, contentW - 40);
     }
-    if (showroom.address) {
+    if (showroom.address && detailMode !== 'compact') {
       mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
       addressLines = wrapText(mCtx, showroom.address, contentW - 40);
     }
     let endOffset =
       28 +
-      96 +
-      44 +
+      92 +
+      42 +
       Math.max(1, showroomLines.length) * Math.round(fsShowroom * 1.24);
-    if (branchLines.length > 0) {
-      endOffset += branchLines.length * Math.round(fsLabel * 1.35);
-    }
-    if (addressLines.length > 0) {
-      endOffset += addressLines.length * Math.round(fsLabel * 1.3);
-    }
-    headerH = endOffset + 68;
+    if (branchLines.length > 0) endOffset += branchLines.length * Math.round(fsLabel * 1.35);
+    if (addressLines.length > 0) endOffset += addressLines.length * Math.round(fsLabel * 1.3);
+    headerH = endOffset + 66;
   } else {
     const isRight = design.logoPosition === 'right';
-    const maxTextW = Math.max(360, contentW - 96 - (isRight ? 40 : 280));
+    const maxTextW = Math.max(360, contentW - 92 - (isRight ? 40 : 280));
     mCtx.font = `800 ${fsShowroom}px ${fontStack}`;
     showroomLines = wrapText(mCtx, showroom.showroomName || '', maxTextW);
     if (showroom.branchName) {
       mCtx.font = `600 ${fsLabel}px ${fontStack}`;
       branchLines = wrapText(mCtx, showroom.branchName, maxTextW);
     }
-    if (showroom.address) {
+    if (showroom.address && detailMode !== 'compact') {
       mCtx.font = `400 ${fsLabel - 1}px ${fontStack}`;
       addressLines = wrapText(mCtx, showroom.address, maxTextW);
     }
     let endOffset =
-      52 + Math.max(1, showroomLines.length) * Math.round(fsShowroom * 1.24);
-    if (branchLines.length > 0) {
-      endOffset += branchLines.length * Math.round(fsLabel * 1.35);
-    }
-    if (addressLines.length > 0) {
-      endOffset += addressLines.length * Math.round(fsLabel * 1.3);
-    }
-    headerH = Math.max(156, endOffset + 28);
+      50 + Math.max(1, showroomLines.length) * Math.round(fsShowroom * 1.24);
+    if (branchLines.length > 0) endOffset += branchLines.length * Math.round(fsLabel * 1.35);
+    if (addressLines.length > 0) endOffset += addressLines.length * Math.round(fsLabel * 1.3);
+    headerH = Math.max(152, endOffset + 26);
   }
 
-  // Measure Vehicle & Customer Strip height
+  // Measure Vehicle & Customer Strip
   mCtx.font = `800 ${fsModel}px ${fontStack}`;
   const modelTitle = `${calc.trim.modelName} — ${calc.trim.trimName}`;
   const modelLines = wrapText(mCtx, modelTitle, contentW);
@@ -609,13 +787,14 @@ export async function buildQuotationCanvasImage(
       state.bookingDetails?.trim()
   );
   let customerBoxH = 0;
+  let custLines: string[] = [];
   if (hasCustomerInfo) {
     const custParts: string[] = [];
     if (state.customerName.trim()) custParts.push(`ลูกค้า: คุณ${state.customerName.trim()}`);
     if (state.customerPhone.trim()) custParts.push(`โทร: ${state.customerPhone.trim()}`);
     if (state.bookingDetails?.trim()) custParts.push(state.bookingDetails.trim());
     mCtx.font = `600 ${fsLabel + 1}px ${fontStack}`;
-    const custLines = wrapText(mCtx, custParts.join('   |   '), contentW - 44);
+    custLines = wrapText(mCtx, custParts.join('   |   '), contentW - 44);
     customerBoxH = 22 + custLines.length * Math.round((fsLabel + 1) * 1.42) + 18;
   }
 
@@ -626,440 +805,26 @@ export async function buildQuotationCanvasImage(
     10 +
     subLines.length * Math.round(fsLabel * 1.38) +
     (hasCustomerInfo ? 18 + customerBoxH : 0) +
-    30;
+    28;
 
-  // Hero Strip height (2 big KPI cards on top + 1 clean full-width rate/tenor bar below)
+  // Hero KPI Strip
   const heroSubText = calc.isCashPurchase
     ? 'ชำระเต็มจำนวน (ไม่มีดอกเบี้ย · ไม่จัดไฟแนนซ์)'
-    : `ระยะเวลาผ่อน ${calc.tenorMonths} งวด (${calc.tenorYears} ปี) · ดอกเบี้ย ${calc.effectiveInterestRate.toFixed(2)}% ต่อปี${
+    : `ผ่อน ${calc.tenorMonths} งวด (${calc.tenorYears} ปี) · ดอกเบี้ย ${calc.effectiveInterestRate.toFixed(2)}% ต่อปี${
         calc.specialDiscountActive ? ` (${calc.specialDiscountLabel})` : ''
       }${state.payFirstInstallmentOnDelivery ? ' · ชำระงวดแรกวันรับรถ' : ''}`;
   mCtx.font = `600 ${fsLabel}px ${fontStack}`;
   const heroSubLines = wrapText(mCtx, heroSubText, contentW - 48);
-  const heroCardH = 166 + 16 + heroSubLines.length * Math.round(fsLabel * 1.38) + 34;
-  const heroStripH = 36 + heroCardH + 36;
+  const kpiH = Math.round(166 * Math.max(1, scale * 0.94));
+  const heroCardH = kpiH + 16 + heroSubLines.length * Math.round(fsLabel * 1.38) + 32;
+  const heroStripH = 32 + heroCardH + 32;
 
-  // Section 1 card height
   const sectionHeaderH = 68;
-  const card1H = 26 + sectionHeaderH + measureRowsHeight(priceRows) + 16;
-
-  // Section 2 card height
-  const card2H = 26 + sectionHeaderH + measureRowsHeight(financeRows) + 16;
-
-  // Section 3 card height (+ highlighted net total strip at bottom)
   const netDueBoxH = 82;
-  const card3H = 26 + sectionHeaderH + measureRowsHeight(deliveryRows) + 18 + netDueBoxH + 28;
 
-  // Section 4 card height (Benefits, Freebies & Notes)
-  const hasBenefitsBlock = benefitBullets.length > 0;
-  const hasFreebiesBlock = freebieBullets.length > 0;
-  const noteTrimmed = state.quoteNote.trim();
-  const hasSection4 = hasBenefitsBlock || hasFreebiesBlock || Boolean(noteTrimmed);
-
-  let card4H = 0;
-  let noteLines: string[] = [];
-  if (hasSection4) {
-    card4H = 30;
-    if (hasBenefitsBlock) {
-      card4H += sectionHeaderH + measureBulletsHeight(benefitBullets) + 14;
-    }
-    if (hasFreebiesBlock) {
-      card4H +=
-        (hasBenefitsBlock ? 22 : 0) +
-        Math.round(fsLabel * 1.45) +
-        12 +
-        measureBulletsHeight(freebieBullets) +
-        10;
-    }
-    if (noteTrimmed) {
-      mCtx.font = `500 ${fsLabel}px ${fontStack}`;
-      noteLines = wrapText(mCtx, `หมายเหตุเพิ่มเติม: ${noteTrimmed}`, cardInnerW - 32);
-      card4H += 16 + noteLines.length * Math.round(fsLabel * 1.42) + 28;
-    }
-    card4H += 22;
-  }
-
-  // Footer height
-  const footerH = !isAnonymous ? 116 : 40;
-
-  // Total Canvas Height
-  const sectionGap = 24;
-  const topBarH = 12;
-  const totalH =
-    topBarH +
-    headerH +
-    vehicleStripH +
-    heroStripH +
-    28 +
-    card1H +
-    sectionGap +
-    card2H +
-    sectionGap +
-    card3H +
-    (hasSection4 ? sectionGap + card4H : 0) +
-    32 +
-    footerH;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = Math.round(totalH);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('ไม่สามารถวาดใบเสนอราคาลงบน Canvas ได้');
-  }
-
-  ctx.textBaseline = 'alphabetic';
-
-  // Background fill
-  ctx.fillStyle = design.backgroundColor;
-  ctx.fillRect(0, 0, W, canvas.height);
-
-  // Top primary accent bar
-  ctx.fillStyle = design.primaryColor;
-  ctx.fillRect(0, 0, W, topBarH);
-
-  let curY = topBarH;
-
-  // ==========================================
-  // 1. HEADER BANNER
-  // ==========================================
-  ctx.fillStyle = design.headerBgColor;
-  ctx.fillRect(0, curY, W, headerH);
-
-  const drawLogo = (lx: number, ly: number, size: number) => {
-    drawRoundedRectPath(ctx, lx, ly, size, size, 18);
-    ctx.save();
-    ctx.clip();
-    if (logoImg) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(lx, ly, size, size);
-      const pad = 6;
-      const ratio = Math.min(
-        (size - pad * 2) / (logoImg.naturalWidth || 1),
-        (size - pad * 2) / (logoImg.naturalHeight || 1)
-      );
-      const dw = (logoImg.naturalWidth || size) * ratio;
-      const dh = (logoImg.naturalHeight || size) * ratio;
-      ctx.drawImage(
-        logoImg,
-        lx + (size - dw) / 2,
-        ly + (size - dh) / 2,
-        dw,
-        dh
-      );
-    } else {
-      ctx.fillStyle = design.tableHeaderBgColor;
-      ctx.fillRect(lx, ly, size, size);
-      ctx.fillStyle = heroAccentColor;
-      ctx.font = `800 28px ${fontStack}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        (showroom.showroomName || 'CAR').slice(0, 3).toUpperCase(),
-        lx + size / 2,
-        ly + size / 2 + 10
-      );
-      ctx.textAlign = 'left';
-    }
-    ctx.restore();
-
-    drawRoundedRectPath(ctx, lx, ly, size, size, 18);
-    ctx.strokeStyle = isHeaderDark
-      ? 'rgba(255,255,255,0.2)'
-      : 'rgba(15,23,42,0.14)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  };
-
-  const drawHeaderPill = (
-    px: number,
-    py: number,
-    align: 'left' | 'center' | 'right' = 'left'
-  ) => {
-    const label = 'ใบเสนอราคารถยนต์';
-    ctx.font = `700 ${fsLabel}px ${fontStack}`;
-    const pillW = ctx.measureText(label).width + 40;
-    const pillH = 44;
-    const drawX =
-      align === 'right'
-        ? px - pillW
-        : align === 'center'
-        ? px - pillW / 2
-        : px;
-    drawRoundedRectPath(ctx, drawX, py, pillW, pillH, 12);
-    ctx.fillStyle = design.primaryColor;
-    ctx.fill();
-    ctx.fillStyle = badgeTextColor;
-    ctx.textAlign = 'center';
-    ctx.fillText(label, drawX + pillW / 2, py + 30);
-    ctx.textAlign = 'left';
-  };
-
-  if (isAnonymous) {
-    const isCenter = design.logoPosition === 'center';
-    const isRight = design.logoPosition === 'right';
-    const drawX = isCenter ? W / 2 : isRight ? W - outerPad : outerPad;
-    ctx.textAlign = isCenter ? 'center' : isRight ? 'right' : 'left';
-    let ay = curY + 36 + Math.round((fsShowroom + 4) * 0.92);
-    ctx.fillStyle = design.headerTextColor;
-    ctx.font = `800 ${fsShowroom + 4}px ${fontStack}`;
-    for (const line of anonTitleLines) {
-      ctx.fillText(line, drawX, ay);
-      ay += Math.round((fsShowroom + 4) * 1.28);
-    }
-    ay += 4;
-    ctx.fillStyle = mutedHeaderColor;
-    ctx.font = `500 ${fsLabel}px ${fontStack}`;
-    for (const line of anonSubLines) {
-      ctx.fillText(line, drawX, ay);
-      ay += Math.round(fsLabel * 1.38);
-    }
-    ctx.textAlign = 'left';
-  } else if (design.logoPosition === 'center') {
-    const logoSize = 96;
-    drawLogo((W - logoSize) / 2, curY + 28, logoSize);
-    let ty = curY + 28 + logoSize + 44;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = design.headerTextColor;
-    ctx.font = `800 ${fsShowroom}px ${fontStack}`;
-    for (const l of showroomLines) {
-      ctx.fillText(l, W / 2, ty);
-      ty += Math.round(fsShowroom * 1.24);
-    }
-    if (branchLines.length > 0) {
-      ctx.fillStyle = mutedHeaderColor;
-      ctx.font = `600 ${fsLabel}px ${fontStack}`;
-      for (const l of branchLines) {
-        ctx.fillText(l, W / 2, ty);
-        ty += Math.round(fsLabel * 1.35);
-      }
-    }
-    if (addressLines.length > 0) {
-      ctx.fillStyle = mutedHeaderColor;
-      ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-      for (const l of addressLines) {
-        ctx.fillText(l, W / 2, ty);
-        ty += Math.round(fsLabel * 1.3);
-      }
-    }
-    ctx.textAlign = 'left';
-    drawHeaderPill(W / 2, ty - 4, 'center');
-  } else {
-    const logoSize = 96;
-    const isRight = design.logoPosition === 'right';
-    const logoX = isRight ? W - outerPad - logoSize : outerPad;
-    const textX = isRight ? outerPad : outerPad + logoSize + 24;
-
-    drawLogo(logoX, curY + Math.round((headerH - logoSize) / 2), logoSize);
-
-    let ty = curY + 52;
-    ctx.fillStyle = design.headerTextColor;
-    ctx.font = `800 ${fsShowroom}px ${fontStack}`;
-    for (const l of showroomLines) {
-      ctx.fillText(l, textX, ty);
-      ty += Math.round(fsShowroom * 1.24);
-    }
-    if (branchLines.length > 0) {
-      ctx.fillStyle = mutedHeaderColor;
-      ctx.font = `600 ${fsLabel}px ${fontStack}`;
-      for (const l of branchLines) {
-        ctx.fillText(l, textX, ty);
-        ty += Math.round(fsLabel * 1.35);
-      }
-    }
-    if (addressLines.length > 0) {
-      ctx.fillStyle = mutedHeaderColor;
-      ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
-      for (const l of addressLines) {
-        ctx.fillText(l, textX, ty);
-        ty += Math.round(fsLabel * 1.3);
-      }
-    }
-
-    if (!isRight) {
-      drawHeaderPill(W - outerPad, curY + Math.round((headerH - 44) / 2), 'right');
-    }
-  }
-
-  curY += headerH;
-  ctx.fillStyle = subtleDivider;
-  ctx.fillRect(0, curY - 2, W, 2);
-
-  // ==========================================
-  // 2. VEHICLE & CUSTOMER STRIP
-  // ==========================================
-  ctx.fillStyle = `${design.primaryColor}14`;
-  ctx.fillRect(0, curY, W, vehicleStripH);
-
-  let vY = curY + 38;
-  ctx.fillStyle = mutedBodyColor;
-  ctx.font = `600 ${fsLabel}px ${fontStack}`;
-  ctx.fillText('รุ่นรถยนต์ที่นำเสนอ', outerPad, vY);
-  vY += Math.round(fsModel * 1.16);
-
-  ctx.fillStyle = design.sectionTitleColor;
-  ctx.font = `800 ${fsModel}px ${fontStack}`;
-  for (const line of modelLines) {
-    ctx.fillText(line, outerPad, vY);
-    vY += Math.round(fsModel * 1.24);
-  }
-
-  vY += 2;
-  ctx.fillStyle = mutedBodyColor;
-  ctx.font = `600 ${fsLabel}px ${fontStack}`;
-  for (const line of subLines) {
-    ctx.fillText(line, outerPad, vY);
-    vY += Math.round(fsLabel * 1.38);
-  }
-
-  if (hasCustomerInfo) {
-    vY += 8;
-    const custParts: string[] = [];
-    if (state.customerName.trim()) custParts.push(`ลูกค้า: คุณ${state.customerName.trim()}`);
-    if (state.customerPhone.trim()) custParts.push(`โทร: ${state.customerPhone.trim()}`);
-    if (state.bookingDetails?.trim()) custParts.push(state.bookingDetails.trim());
-    mCtx.font = `600 ${fsLabel + 1}px ${fontStack}`;
-    const custLines = wrapText(mCtx, custParts.join('   |   '), contentW - 44);
-
-    drawRoundedRectPath(ctx, outerPad, vY, contentW, customerBoxH, 14);
-    ctx.fillStyle = isBodyDark ? 'rgba(255,255,255,0.08)' : '#ffffff';
-    ctx.fill();
-    ctx.strokeStyle = cardBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    let cy = vY + 34;
-    ctx.fillStyle = design.textColor;
-    ctx.font = `600 ${fsLabel + 1}px ${fontStack}`;
-    for (const cl of custLines) {
-      ctx.fillText(cl, outerPad + 22, cy);
-      cy += Math.round((fsLabel + 1) * 1.42);
-    }
-  }
-
-  curY += vehicleStripH;
-  ctx.fillStyle = subtleDivider;
-  ctx.fillRect(0, curY - 2, W, 2);
-
-  // ==========================================
-  // 3. HERO SUMMARY BANNER
-  // ==========================================
-  ctx.fillStyle = design.tableHeaderBgColor;
-  ctx.fillRect(0, curY, W, heroStripH);
-
-  const heroY = curY + 36;
-  const kpiGap = 20;
-  const kpiW = (contentW - kpiGap) / 2;
-  const kpiH = 166;
-  const kpiBg = isHeroDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)';
-  const kpiBorder = isHeroDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)';
-
-  // Left KPI Box
-  drawRoundedRectPath(ctx, outerPad, heroY, kpiW, kpiH, 18);
-  ctx.fillStyle = kpiBg;
-  ctx.fill();
-  ctx.strokeStyle = kpiBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
-  ctx.font = `600 ${fsLabel}px ${fontStack}`;
-  ctx.fillText(
-    calc.isCashPurchase ? 'รูปแบบการชำระเงิน' : 'ค่างวดรายเดือน',
-    outerPad + 28,
-    heroY + 48
-  );
-
-  const drawFittedKpiNumber = (
-    xStart: number,
-    baselineY: number,
-    numText: string,
-    unitText: string,
-    numColor: string,
-    maxTotalW: number
-  ) => {
-    let numFs = fsHeroNum;
-    const unitFs = fsLabel + 2;
-    ctx.font = `600 ${unitFs}px ${fontStack}`;
-    const unitW = ctx.measureText(unitText).width;
-    while (numFs > 28) {
-      ctx.font = `800 ${numFs}px ${fontStack}`;
-      if (ctx.measureText(numText).width + 4 + unitW <= maxTotalW) break;
-      numFs -= 2;
-    }
-    ctx.fillStyle = numColor;
-    ctx.font = `800 ${numFs}px ${fontStack}`;
-    ctx.fillText(numText, xStart, baselineY);
-    const numW = ctx.measureText(numText).width;
-    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
-    ctx.font = `600 ${unitFs}px ${fontStack}`;
-    ctx.fillText(unitText, xStart + numW + 4, baselineY);
-  };
-
-  if (calc.isCashPurchase) {
-    ctx.fillStyle = heroAccentColor;
-    ctx.font = `800 ${fsHeroNum}px ${fontStack}`;
-    ctx.fillText('ซื้อเงินสด', outerPad + 28, heroY + 114);
-    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
-    ctx.font = `500 ${fsLabel - 1}px ${fontStack}`;
-    ctx.fillText(
-      `ราคารถสุทธิ ${formatTHB(calc.netCarPrice)} บาท`,
-      outerPad + 28,
-      heroY + 148
-    );
-  } else {
-    drawFittedKpiNumber(
-      outerPad + 28,
-      heroY + 116,
-      formatTHB(calc.monthlyInstallment),
-      ' บาท/เดือน',
-      heroAccentColor,
-      kpiW - 56
-    );
-  }
-
-  // Right KPI Box
-  const rightKpiX = outerPad + kpiW + kpiGap;
-  drawRoundedRectPath(ctx, rightKpiX, heroY, kpiW, kpiH, 18);
-  ctx.fillStyle = kpiBg;
-  ctx.fill();
-  ctx.strokeStyle = kpiBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
-  ctx.font = `600 ${fsLabel}px ${fontStack}`;
-  ctx.fillText('ยอดชำระวันรับรถสุทธิ', rightKpiX + 28, heroY + 48);
-
-  drawFittedKpiNumber(
-    rightKpiX + 28,
-    heroY + 116,
-    formatTHB(calc.totalDeliveryCashDue),
-    ' บาท',
-    heroPositiveColor,
-    kpiW - 56
-  );
-
-  // Full-width Tenor & Interest Sub-pill
-  const subBarY = heroY + kpiH + 16;
-  const subBarH = heroSubLines.length * Math.round(fsLabel * 1.38) + 28;
-  drawRoundedRectPath(ctx, outerPad, subBarY, contentW, subBarH, 14);
-  ctx.fillStyle = isHeroDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)';
-  ctx.fill();
-
-  let subTextY = subBarY + 34;
-  ctx.fillStyle = design.tableHeaderTextColor;
-  ctx.font = `600 ${fsLabel}px ${fontStack}`;
-  for (const sl of heroSubLines) {
-    ctx.fillText(sl, outerPad + 24, subTextY);
-    subTextY += Math.round(fsLabel * 1.38);
-  }
-
-  curY += heroStripH + 28;
-
-  // ==========================================
-  // 4. SECTION CARDS HELPER
-  // ==========================================
+  // Common draw utilities for section headers & rows
   const drawSectionHeader = (
+    ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     badgeNum: string,
@@ -1084,6 +849,7 @@ export async function buildQuotationCanvasImage(
   };
 
   const drawKeyValueRows = (
+    ctx: CanvasRenderingContext2D,
     x: number,
     startY: number,
     rows: KeyValueRow[]
@@ -1103,18 +869,15 @@ export async function buildQuotationCanvasImage(
       ctx.font = `${row.bold ? '700' : '500'} ${fsBody}px ${fontStack}`;
       const lines = wrapText(ctx, row.label, maxLabelW);
 
-      const lineH = Math.round(fsBody * 1.42);
       const baselineY = y + fsBody;
 
-      // Label lines (left)
       ctx.fillStyle =
         row.labelColor || (row.bold ? design.textColor : mutedBodyColor);
       ctx.font = `${row.bold ? '700' : '500'} ${fsBody}px ${fontStack}`;
       lines.forEach((line, idx) => {
-        ctx.fillText(line, x, baselineY + idx * lineH);
+        ctx.fillText(line, x, baselineY + idx * lineHBody);
       });
 
-      // Value (right-aligned, never wraps)
       ctx.fillStyle =
         row.valueColor || (row.muted ? mutedBodyColor : design.textColor);
       ctx.font = `${row.bold ? '800' : '600'} ${fsRowVal}px ${fontStack}`;
@@ -1122,251 +885,787 @@ export async function buildQuotationCanvasImage(
       ctx.fillText(row.value, x + cardInnerW, baselineY);
       ctx.textAlign = 'left';
 
-      y += Math.max(1, lines.length) * lineH + 18;
+      y += Math.max(1, lines.length) * lineHBody + 18;
     }
     return y;
   };
 
-  // --- Card 1: สรุปราคารถและส่วนลด ---
-  drawRoundedRectPath(ctx, outerPad, curY, contentW, card1H, 20);
-  ctx.fillStyle = cardSurface;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  const drawBullets = (
+    ctx: CanvasRenderingContext2D,
+    items: BulletItem[],
+    startX: number,
+    startY: number
+  ): number => {
+    let by = startY;
+    const bFs = fsBody - 2;
+    const lineH = Math.round(bFs * 1.46);
+    for (const item of items) {
+      ctx.font = `${item.bold ? '600' : '400'} ${bFs}px ${fontStack}`;
+      const lines = wrapText(ctx, item.text, cardInnerW - 36);
 
-  drawSectionHeader(
-    outerPad + cardPadX,
-    curY + 28,
-    '1',
-    'สรุปราคารถและส่วนลด'
-  );
-  drawKeyValueRows(outerPad + cardPadX, curY + 28 + sectionHeaderH, priceRows);
-  curY += card1H + sectionGap;
+      ctx.fillStyle = item.markerColor;
+      ctx.font = `800 ${bFs}px ${fontStack}`;
+      ctx.fillText(item.marker, startX, by + bFs);
 
-  // --- Card 2: รายละเอียดการผ่อนและยอดจัด ---
-  drawRoundedRectPath(ctx, outerPad, curY, contentW, card2H, 20);
-  ctx.fillStyle = cardSurface;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+      ctx.fillStyle = design.textColor;
+      ctx.font = `${item.bold ? '600' : '400'} ${bFs}px ${fontStack}`;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, startX + 32, by + bFs + idx * lineH);
+      });
 
-  drawSectionHeader(
-    outerPad + cardPadX,
-    curY + 28,
-    '2',
-    calc.isCashPurchase
-      ? 'รูปแบบการชำระเงิน (ซื้อสด)'
-      : 'รายละเอียดการผ่อนและยอดจัด'
-  );
-  drawKeyValueRows(outerPad + cardPadX, curY + 28 + sectionHeaderH, financeRows);
-  curY += card2H + sectionGap;
+      by += Math.max(1, lines.length) * lineH + 12;
+    }
+    return by;
+  };
 
-  // --- Card 3: ยอดชำระวันรับรถ ---
-  drawRoundedRectPath(ctx, outerPad, curY, contentW, card3H, 20);
-  ctx.fillStyle = cardSurface;
-  ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Build Modular RenderCardBlocks
+  const blocks: RenderCardBlock[] = [];
 
-  drawSectionHeader(
-    outerPad + cardPadX,
-    curY + 28,
-    '3',
-    'ยอดชำระวันรับรถ'
-  );
-  const afterDeliveryRowsY = drawKeyValueRows(
-    outerPad + cardPadX,
-    curY + 28 + sectionHeaderH,
-    deliveryRows
-  );
+  // Block 1: Price & Discount
+  const card1H = 26 + sectionHeaderH + measureRowsHeight(priceRows) + 16;
+  blocks.push({
+    id: 'price',
+    label: 'สรุปราคารถและส่วนลด',
+    height: card1H,
+    draw: (ctx, y) => {
+      drawRoundedRectPath(ctx, outerPad, y, contentW, card1H, 20);
+      ctx.fillStyle = cardSurface;
+      ctx.fill();
+      ctx.strokeStyle = cardBorder;
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-  // Highlighted Total Delivery Cash Due Box
-  const totalBoxY = afterDeliveryRowsY + 6;
-  drawRoundedRectPath(
-    ctx,
-    outerPad + cardPadX,
-    totalBoxY,
-    cardInnerW,
-    netDueBoxH,
-    16
-  );
-  ctx.fillStyle = `${design.primaryColor}1A`;
-  ctx.fill();
-  ctx.strokeStyle = design.primaryColor;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+      drawSectionHeader(ctx, outerPad + cardPadX, y + 28, '1', 'สรุปราคารถและส่วนลด');
+      drawKeyValueRows(ctx, outerPad + cardPadX, y + 28 + sectionHeaderH, priceRows);
+    },
+  });
 
-  ctx.fillStyle = design.sectionTitleColor;
-  ctx.font = `800 ${fsSectionTitle}px ${fontStack}`;
-  const netLabelW = ctx.measureText('ยอดชำระวันรับรถสุทธิ').width;
-  ctx.fillText('ยอดชำระวันรับรถสุทธิ', outerPad + cardPadX + 24, totalBoxY + 51);
+  // Block 2: Finance & Installments
+  const card2H = 26 + sectionHeaderH + measureRowsHeight(financeRows) + 16;
+  blocks.push({
+    id: 'finance',
+    label: calc.isCashPurchase ? 'การชำระเงินสด' : 'รายละเอียดการผ่อนและยอดจัด',
+    height: card2H,
+    draw: (ctx, y) => {
+      drawRoundedRectPath(ctx, outerPad, y, contentW, card2H, 20);
+      ctx.fillStyle = cardSurface;
+      ctx.fill();
+      ctx.strokeStyle = cardBorder;
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-  const netDueText = `${formatTHB(calc.totalDeliveryCashDue)} บาท`;
-  let netDueFs = fsSectionTitle + 8;
-  const maxNetDueW = cardInnerW - 48 - netLabelW - 24;
-  while (netDueFs > 22) {
-    ctx.font = `800 ${netDueFs}px ${fontStack}`;
-    if (ctx.measureText(netDueText).width <= maxNetDueW) break;
-    netDueFs -= 2;
-  }
-  ctx.fillStyle = design.sectionTitleColor;
-  ctx.font = `800 ${netDueFs}px ${fontStack}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(
-    netDueText,
-    outerPad + cardPadX + cardInnerW - 24,
-    totalBoxY + 53
-  );
-  ctx.textAlign = 'left';
-
-  curY += card3H + (hasSection4 ? sectionGap : 0);
-
-  // --- Card 4: สิทธิประโยชน์ ของแถม โปรโมชั่น และหมายเหตุ ---
-  if (hasSection4) {
-    drawRoundedRectPath(ctx, outerPad, curY, contentW, card4H, 20);
-    ctx.fillStyle = cardSurface;
-    ctx.fill();
-    ctx.strokeStyle = cardBorder;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    let y4 = curY + 30;
-    const drawBullets = (items: BulletItem[]) => {
-      for (const item of items) {
-        const bFs = fsBody - 2;
-        const lineH = Math.round(bFs * 1.44);
-        ctx.font = `${item.bold ? '600' : '400'} ${bFs}px ${fontStack}`;
-        const lines = wrapText(ctx, item.text, cardInnerW - 34);
-
-        ctx.fillStyle = item.markerColor;
-        ctx.font = `800 ${bFs}px ${fontStack}`;
-        ctx.fillText(item.marker, outerPad + cardPadX, y4 + bFs);
-
-        ctx.fillStyle = design.textColor;
-        ctx.font = `${item.bold ? '600' : '400'} ${bFs}px ${fontStack}`;
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, outerPad + cardPadX + 30, y4 + bFs + idx * lineH);
-        });
-
-        y4 += Math.max(1, lines.length) * lineH + 12;
-      }
-    };
-
-    if (hasBenefitsBlock) {
       drawSectionHeader(
+        ctx,
         outerPad + cardPadX,
-        y4,
-        '4',
-        `สิทธิประโยชน์ที่ได้รับ (${calc.trim.packageTitle})`
+        y + 28,
+        '2',
+        calc.isCashPurchase
+          ? 'รูปแบบการชำระเงิน (ซื้อสด)'
+          : detailMode === 'compact'
+          ? 'รายละเอียดเงินดาวน์และค่างวด'
+          : 'รายละเอียดการผ่อนและยอดจัด'
       );
-      y4 += sectionHeaderH;
-      drawBullets(benefitBullets);
-      y4 += 14;
-    }
+      drawKeyValueRows(ctx, outerPad + cardPadX, y + 28 + sectionHeaderH, financeRows);
+    },
+  });
 
-    if (hasFreebiesBlock) {
-      if (hasBenefitsBlock) {
-        ctx.fillStyle = subtleDivider;
-        ctx.fillRect(outerPad + cardPadX, y4, cardInnerW, 2);
-        y4 += 22;
-      }
-      ctx.fillStyle = design.sectionTitleColor;
-      ctx.font = `800 ${fsBody}px ${fontStack}`;
-      ctx.fillText(
-        'ของแถมและโปรโมชั่นเพิ่มเติมจากโชว์รูม',
+  // Block 3: Delivery Day Expenses
+  const card3H =
+    26 + sectionHeaderH + measureRowsHeight(deliveryRows) + 18 + netDueBoxH + 28;
+  blocks.push({
+    id: 'delivery',
+    label: 'ยอดชำระวันรับรถ',
+    height: card3H,
+    draw: (ctx, y) => {
+      drawRoundedRectPath(ctx, outerPad, y, contentW, card3H, 20);
+      ctx.fillStyle = cardSurface;
+      ctx.fill();
+      ctx.strokeStyle = cardBorder;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      drawSectionHeader(ctx, outerPad + cardPadX, y + 28, '3', 'ยอดชำระวันรับรถ');
+      const afterRowsY = drawKeyValueRows(
+        ctx,
         outerPad + cardPadX,
-        y4 + fsBody
+        y + 28 + sectionHeaderH,
+        deliveryRows
       );
-      y4 += Math.round(fsLabel * 1.45) + 12;
-      drawBullets(freebieBullets);
-      y4 += 10;
-    }
 
-    if (noteTrimmed) {
-      y4 += 8;
-      const noteBoxH = noteLines.length * Math.round(fsLabel * 1.42) + 28;
+      const totalBoxY = afterRowsY + 6;
       drawRoundedRectPath(
         ctx,
         outerPad + cardPadX,
-        y4,
+        totalBoxY,
         cardInnerW,
-        noteBoxH,
-        12
+        netDueBoxH,
+        16
       );
-      ctx.fillStyle = isBodyDark
-        ? 'rgba(255,255,255,0.06)'
-        : 'rgba(15,23,42,0.04)';
+      ctx.fillStyle = `${design.primaryColor}1A`;
       ctx.fill();
+      ctx.strokeStyle = design.primaryColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-      let ny = y4 + 34;
-      ctx.fillStyle = mutedBodyColor;
-      ctx.font = `500 ${fsLabel}px ${fontStack}`;
-      for (const nl of noteLines) {
-        ctx.fillText(nl, outerPad + cardPadX + 16, ny);
-        ny += Math.round(fsLabel * 1.42);
+      ctx.fillStyle = design.sectionTitleColor;
+      ctx.font = `800 ${fsSectionTitle}px ${fontStack}`;
+      const netLabelW = ctx.measureText('ยอดชำระวันรับรถสุทธิ').width;
+      ctx.fillText('ยอดชำระวันรับรถสุทธิ', outerPad + cardPadX + 24, totalBoxY + 51);
+
+      const netDueText = `${formatTHB(calc.totalDeliveryCashDue)} บาท`;
+      let netDueFs = fsSectionTitle + 8;
+      const maxNetDueW = cardInnerW - 48 - netLabelW - 24;
+      while (netDueFs > 22) {
+        ctx.font = `800 ${netDueFs}px ${fontStack}`;
+        if (ctx.measureText(netDueText).width <= maxNetDueW) break;
+        netDueFs -= 2;
+      }
+      ctx.fillStyle = design.sectionTitleColor;
+      ctx.font = `800 ${netDueFs}px ${fontStack}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(netDueText, outerPad + cardPadX + cardInnerW - 24, totalBoxY + 53);
+      ctx.textAlign = 'left';
+    },
+  });
+
+  // Block 4A: Package Benefits
+  const hasBenefitsBlock = benefitBullets.length > 0;
+  if (hasBenefitsBlock) {
+    const card4AH = 28 + sectionHeaderH + measureBulletsHeight(benefitBullets) + 18;
+    blocks.push({
+      id: 'benefits',
+      label: 'สิทธิประโยชน์ที่ได้รับ',
+      height: card4AH,
+      draw: (ctx, y) => {
+        drawRoundedRectPath(ctx, outerPad, y, contentW, card4AH, 20);
+        ctx.fillStyle = cardSurface;
+        ctx.fill();
+        ctx.strokeStyle = cardBorder;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        drawSectionHeader(
+          ctx,
+          outerPad + cardPadX,
+          y + 28,
+          '4',
+          `สิทธิประโยชน์ที่ได้รับ (${calc.trim.packageTitle})`
+        );
+        drawBullets(ctx, benefitBullets, outerPad + cardPadX, y + 28 + sectionHeaderH);
+      },
+    });
+  }
+
+  // Block 4B: Showroom Freebies, Promotion & Notes
+  const hasFreebiesBlock = freebieBullets.length > 0;
+  const noteTrimmed = state.quoteNote.trim();
+  const financeNoteTrimmed =
+    detailMode === 'full' ? (state.financeNote || '').trim() : '';
+  let noteLines: string[] = [];
+  let financeNoteLines: string[] = [];
+  if (noteTrimmed) {
+    mCtx.font = `500 ${fsLabel}px ${fontStack}`;
+    noteLines = wrapText(mCtx, `หมายเหตุเพิ่มเติม: ${noteTrimmed}`, cardInnerW - 36);
+  }
+  if (financeNoteTrimmed) {
+    mCtx.font = `500 ${fsLabel}px ${fontStack}`;
+    financeNoteLines = wrapText(
+      mCtx,
+      `หมายเหตุไฟแนนซ์: ${financeNoteTrimmed}`,
+      cardInnerW - 36
+    );
+  }
+
+  if (hasFreebiesBlock || noteTrimmed || financeNoteTrimmed) {
+    let card4BH = 28;
+    if (hasFreebiesBlock) {
+      card4BH += sectionHeaderH + measureBulletsHeight(freebieBullets) + 12;
+    }
+    if (noteTrimmed) {
+      card4BH += 10 + noteLines.length * Math.round(fsLabel * 1.42) + 32;
+    }
+    if (financeNoteTrimmed) {
+      card4BH += 10 + financeNoteLines.length * Math.round(fsLabel * 1.42) + 32;
+    }
+    card4BH += 18;
+
+    blocks.push({
+      id: 'freebies',
+      label: 'ของแถม โปรโมชั่น และหมายเหตุ',
+      height: card4BH,
+      draw: (ctx, y) => {
+        drawRoundedRectPath(ctx, outerPad, y, contentW, card4BH, 20);
+        ctx.fillStyle = cardSurface;
+        ctx.fill();
+        ctx.strokeStyle = cardBorder;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        let yb = y + 28;
+        if (hasFreebiesBlock) {
+          drawSectionHeader(
+            ctx,
+            outerPad + cardPadX,
+            yb,
+            hasBenefitsBlock ? '+' : '4',
+            'ของแถมและโปรโมชั่นเพิ่มเติมจากโชว์รูม'
+          );
+          yb += sectionHeaderH;
+          yb = drawBullets(ctx, freebieBullets, outerPad + cardPadX, yb);
+          yb += 8;
+        }
+        if (noteTrimmed) {
+          const boxH = noteLines.length * Math.round(fsLabel * 1.42) + 30;
+          drawRoundedRectPath(ctx, outerPad + cardPadX, yb, cardInnerW, boxH, 12);
+          ctx.fillStyle = isBodyDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)';
+          ctx.fill();
+          let ny = yb + 34;
+          ctx.fillStyle = mutedBodyColor;
+          ctx.font = `500 ${fsLabel}px ${fontStack}`;
+          for (const nl of noteLines) {
+            ctx.fillText(nl, outerPad + cardPadX + 16, ny);
+            ny += Math.round(fsLabel * 1.42);
+          }
+          yb += boxH + 10;
+        }
+        if (financeNoteTrimmed) {
+          const boxH = financeNoteLines.length * Math.round(fsLabel * 1.42) + 30;
+          drawRoundedRectPath(ctx, outerPad + cardPadX, yb, cardInnerW, boxH, 12);
+          ctx.fillStyle = isBodyDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)';
+          ctx.fill();
+          let ny = yb + 34;
+          ctx.fillStyle = mutedBodyColor;
+          ctx.font = `500 ${fsLabel}px ${fontStack}`;
+          for (const nl of financeNoteLines) {
+            ctx.fillText(nl, outerPad + cardPadX + 16, ny);
+            ny += Math.round(fsLabel * 1.42);
+          }
+        }
+      },
+    });
+  }
+
+  // Paginate blocks onto crisp 1080px portrait pages
+  const topBarH = 12;
+  const sectionGap = 24;
+  const footerH = !isAnonymous ? 116 : 56;
+  const contHeaderH = 128;
+  const MAX_MOBILE_PAGE_H = 1780;
+
+  interface PlannedPage {
+    isFirst: boolean;
+    blocks: RenderCardBlock[];
+    height: number;
+  }
+
+  const firstPageIntroH = topBarH + headerH + vehicleStripH + heroStripH + 28;
+  const plannedPages: PlannedPage[] = [];
+
+  if (!autoSplitPages) {
+    const blocksH =
+      blocks.reduce((sum, b) => sum + b.height, 0) +
+      Math.max(0, blocks.length - 1) * sectionGap;
+    plannedPages.push({
+      isFirst: true,
+      blocks,
+      height: firstPageIntroH + blocksH + 32 + footerH,
+    });
+  } else {
+    let currentBlocks: RenderCardBlock[] = [];
+    let isFirst = true;
+    let usedY = firstPageIntroH;
+
+    for (const block of blocks) {
+      const gap = currentBlocks.length > 0 ? sectionGap : 0;
+      const projectedEnd = usedY + gap + block.height + 32 + footerH;
+
+      // Always keep at least Price block on Page 1; split cleanly before overflowing mobile portrait budget
+      if (currentBlocks.length > 0 && projectedEnd > MAX_MOBILE_PAGE_H) {
+        plannedPages.push({
+          isFirst,
+          blocks: currentBlocks,
+          height: usedY + 32 + footerH,
+        });
+        isFirst = false;
+        currentBlocks = [block];
+        usedY = topBarH + contHeaderH + 24 + block.height;
+      } else {
+        currentBlocks.push(block);
+        usedY += gap + block.height;
       }
     }
 
-    curY += card4H;
+    if (currentBlocks.length > 0) {
+      plannedPages.push({
+        isFirst,
+        blocks: currentBlocks,
+        height: usedY + 32 + footerH,
+      });
+    }
   }
 
-  // ==========================================
-  // 5. ADVISOR FOOTER
-  // ==========================================
-  if (!isAnonymous) {
-    const footY = canvas.height - footerH;
+  // Paint helper functions for Page 1 header/hero, Continuation header, and Footer
+  const paintPageOneHeader = (ctx: CanvasRenderingContext2D): number => {
+    let curY = topBarH;
+
+    // 1. HEADER BANNER
+    ctx.fillStyle = design.headerBgColor;
+    ctx.fillRect(0, curY, W, headerH);
+
+    const drawLogo = (lx: number, ly: number, size: number) => {
+      drawRoundedRectPath(ctx, lx, ly, size, size, 18);
+      ctx.save();
+      ctx.clip();
+      if (logoImg) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lx, ly, size, size);
+        const pad = 6;
+        const ratio = Math.min(
+          (size - pad * 2) / (logoImg.naturalWidth || 1),
+          (size - pad * 2) / (logoImg.naturalHeight || 1)
+        );
+        const dw = (logoImg.naturalWidth || size) * ratio;
+        const dh = (logoImg.naturalHeight || size) * ratio;
+        ctx.drawImage(
+          logoImg,
+          lx + (size - dw) / 2,
+          ly + (size - dh) / 2,
+          dw,
+          dh
+        );
+      } else {
+        ctx.fillStyle = design.tableHeaderBgColor;
+        ctx.fillRect(lx, ly, size, size);
+        ctx.fillStyle = heroAccentColor;
+        ctx.font = `800 28px ${fontStack}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          (showroom.showroomName || 'CAR').slice(0, 3).toUpperCase(),
+          lx + size / 2,
+          ly + size / 2 + 10
+        );
+        ctx.textAlign = 'left';
+      }
+      ctx.restore();
+
+      drawRoundedRectPath(ctx, lx, ly, size, size, 18);
+      ctx.strokeStyle = isHeaderDark
+        ? 'rgba(255,255,255,0.2)'
+        : 'rgba(15,23,42,0.14)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    };
+
+    const drawHeaderPill = (
+      px: number,
+      py: number,
+      align: 'left' | 'center' | 'right' = 'left'
+    ) => {
+      const label = 'ใบเสนอราคารถยนต์';
+      ctx.font = `700 ${fsLabel}px ${fontStack}`;
+      const pillW = ctx.measureText(label).width + 40;
+      const pillH = 44;
+      const drawX =
+        align === 'right'
+          ? px - pillW
+          : align === 'center'
+          ? px - pillW / 2
+          : px;
+      drawRoundedRectPath(ctx, drawX, py, pillW, pillH, 12);
+      ctx.fillStyle = design.primaryColor;
+      ctx.fill();
+      ctx.fillStyle = badgeTextColor;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, drawX + pillW / 2, py + 30);
+      ctx.textAlign = 'left';
+    };
+
+    if (isAnonymous) {
+      const isCenter = design.logoPosition === 'center';
+      const isRight = design.logoPosition === 'right';
+      const drawX = isCenter ? W / 2 : isRight ? W - outerPad : outerPad;
+      ctx.textAlign = isCenter ? 'center' : isRight ? 'right' : 'left';
+      let ay = curY + 36 + Math.round((fsShowroom + 4) * 0.92);
+      ctx.fillStyle = design.headerTextColor;
+      ctx.font = `800 ${fsShowroom + 4}px ${fontStack}`;
+      for (const line of anonTitleLines) {
+        ctx.fillText(line, drawX, ay);
+        ay += Math.round((fsShowroom + 4) * 1.28);
+      }
+      ay += 4;
+      ctx.fillStyle = mutedHeaderColor;
+      ctx.font = `500 ${fsLabel}px ${fontStack}`;
+      for (const line of anonSubLines) {
+        ctx.fillText(line, drawX, ay);
+        ay += Math.round(fsLabel * 1.38);
+      }
+      ctx.textAlign = 'left';
+    } else if (design.logoPosition === 'center') {
+      const logoSize = 92;
+      drawLogo((W - logoSize) / 2, curY + 28, logoSize);
+      let ty = curY + 28 + logoSize + 42;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = design.headerTextColor;
+      ctx.font = `800 ${fsShowroom}px ${fontStack}`;
+      for (const l of showroomLines) {
+        ctx.fillText(l, W / 2, ty);
+        ty += Math.round(fsShowroom * 1.24);
+      }
+      if (branchLines.length > 0) {
+        ctx.fillStyle = mutedHeaderColor;
+        ctx.font = `600 ${fsLabel}px ${fontStack}`;
+        for (const l of branchLines) {
+          ctx.fillText(l, W / 2, ty);
+          ty += Math.round(fsLabel * 1.35);
+        }
+      }
+      if (addressLines.length > 0) {
+        ctx.fillStyle = mutedHeaderColor;
+        ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
+        for (const l of addressLines) {
+          ctx.fillText(l, W / 2, ty);
+          ty += Math.round(fsLabel * 1.3);
+        }
+      }
+      ctx.textAlign = 'left';
+      drawHeaderPill(W / 2, ty - 4, 'center');
+    } else {
+      const logoSize = 92;
+      const isRight = design.logoPosition === 'right';
+      const logoX = isRight ? W - outerPad - logoSize : outerPad;
+      const textX = isRight ? outerPad : outerPad + logoSize + 24;
+      drawLogo(logoX, curY + Math.round((headerH - logoSize) / 2), logoSize);
+
+      let ty = curY + 50;
+      ctx.fillStyle = design.headerTextColor;
+      ctx.font = `800 ${fsShowroom}px ${fontStack}`;
+      for (const l of showroomLines) {
+        ctx.fillText(l, textX, ty);
+        ty += Math.round(fsShowroom * 1.24);
+      }
+      if (branchLines.length > 0) {
+        ctx.fillStyle = mutedHeaderColor;
+        ctx.font = `600 ${fsLabel}px ${fontStack}`;
+        for (const l of branchLines) {
+          ctx.fillText(l, textX, ty);
+          ty += Math.round(fsLabel * 1.35);
+        }
+      }
+      if (addressLines.length > 0) {
+        ctx.fillStyle = mutedHeaderColor;
+        ctx.font = `400 ${fsLabel - 1}px ${fontStack}`;
+        for (const l of addressLines) {
+          ctx.fillText(l, textX, ty);
+          ty += Math.round(fsLabel * 1.3);
+        }
+      }
+      if (!isRight) {
+        drawHeaderPill(W - outerPad, curY + Math.round((headerH - 44) / 2), 'right');
+      }
+    }
+
+    curY += headerH;
+    ctx.fillStyle = subtleDivider;
+    ctx.fillRect(0, curY - 2, W, 2);
+
+    // 2. VEHICLE & CUSTOMER STRIP
+    ctx.fillStyle = `${design.primaryColor}14`;
+    ctx.fillRect(0, curY, W, vehicleStripH);
+
+    let vY = curY + 38;
+    ctx.fillStyle = mutedBodyColor;
+    ctx.font = `600 ${fsLabel}px ${fontStack}`;
+    ctx.fillText('รุ่นรถยนต์ที่นำเสนอ', outerPad, vY);
+    vY += Math.round(fsModel * 1.16);
+
+    ctx.fillStyle = design.sectionTitleColor;
+    ctx.font = `800 ${fsModel}px ${fontStack}`;
+    for (const line of modelLines) {
+      ctx.fillText(line, outerPad, vY);
+      vY += Math.round(fsModel * 1.24);
+    }
+
+    vY += 2;
+    ctx.fillStyle = mutedBodyColor;
+    ctx.font = `600 ${fsLabel}px ${fontStack}`;
+    for (const line of subLines) {
+      ctx.fillText(line, outerPad, vY);
+      vY += Math.round(fsLabel * 1.38);
+    }
+
+    if (hasCustomerInfo) {
+      vY += 8;
+      drawRoundedRectPath(ctx, outerPad, vY, contentW, customerBoxH, 14);
+      ctx.fillStyle = isBodyDark ? 'rgba(255,255,255,0.08)' : '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = cardBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      let cy = vY + 34;
+      ctx.fillStyle = design.textColor;
+      ctx.font = `600 ${fsLabel + 1}px ${fontStack}`;
+      for (const cl of custLines) {
+        ctx.fillText(cl, outerPad + 22, cy);
+        cy += Math.round((fsLabel + 1) * 1.42);
+      }
+    }
+
+    curY += vehicleStripH;
+    ctx.fillStyle = subtleDivider;
+    ctx.fillRect(0, curY - 2, W, 2);
+
+    // 3. HERO KPI SUMMARY BANNER
     ctx.fillStyle = design.tableHeaderBgColor;
-    ctx.fillRect(0, footY, W, footerH);
+    ctx.fillRect(0, curY, W, heroStripH);
+
+    const heroY = curY + 32;
+    const kpiGap = 20;
+    const kpiW = (contentW - kpiGap) / 2;
+    const kpiBg = isHeroDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)';
+    const kpiBorder = isHeroDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)';
+
+    drawRoundedRectPath(ctx, outerPad, heroY, kpiW, kpiH, 18);
+    ctx.fillStyle = kpiBg;
+    ctx.fill();
+    ctx.strokeStyle = kpiBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
+    ctx.font = `600 ${fsLabel}px ${fontStack}`;
+    ctx.fillText(
+      calc.isCashPurchase ? 'รูปแบบการชำระเงิน' : 'ค่างวดรายเดือน',
+      outerPad + 28,
+      heroY + 48
+    );
+
+    const drawFittedKpiNumber = (
+      xStart: number,
+      baselineY: number,
+      numText: string,
+      unitText: string,
+      numColor: string,
+      maxTotalW: number
+    ) => {
+      let numFs = fsHeroNum;
+      const unitFs = fsLabel + 2;
+      ctx.font = `600 ${unitFs}px ${fontStack}`;
+      const unitW = ctx.measureText(unitText).width;
+      while (numFs > 28) {
+        ctx.font = `800 ${numFs}px ${fontStack}`;
+        if (ctx.measureText(numText).width + 4 + unitW <= maxTotalW) break;
+        numFs -= 2;
+      }
+      ctx.fillStyle = numColor;
+      ctx.font = `800 ${numFs}px ${fontStack}`;
+      ctx.fillText(numText, xStart, baselineY);
+      const numW = ctx.measureText(numText).width;
+      ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
+      ctx.font = `600 ${unitFs}px ${fontStack}`;
+      ctx.fillText(unitText, xStart + numW + 4, baselineY);
+    };
+
+    if (calc.isCashPurchase) {
+      ctx.fillStyle = heroAccentColor;
+      ctx.font = `800 ${fsHeroNum}px ${fontStack}`;
+      ctx.fillText('ซื้อเงินสด', outerPad + 28, heroY + 114);
+      ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
+      ctx.font = `500 ${fsLabel - 1}px ${fontStack}`;
+      ctx.fillText(
+        `ราคารถสุทธิ ${formatTHB(calc.netCarPrice)} บาท`,
+        outerPad + 28,
+        heroY + 148
+      );
+    } else {
+      drawFittedKpiNumber(
+        outerPad + 28,
+        heroY + 116,
+        formatTHB(calc.monthlyInstallment),
+        ' บาท/เดือน',
+        heroAccentColor,
+        kpiW - 56
+      );
+    }
+
+    const rightKpiX = outerPad + kpiW + kpiGap;
+    drawRoundedRectPath(ctx, rightKpiX, heroY, kpiW, kpiH, 18);
+    ctx.fillStyle = kpiBg;
+    ctx.fill();
+    ctx.strokeStyle = kpiBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
+    ctx.font = `600 ${fsLabel}px ${fontStack}`;
+    ctx.fillText('ยอดชำระวันรับรถสุทธิ', rightKpiX + 28, heroY + 48);
+
+    drawFittedKpiNumber(
+      rightKpiX + 28,
+      heroY + 116,
+      formatTHB(calc.totalDeliveryCashDue),
+      ' บาท',
+      heroPositiveColor,
+      kpiW - 56
+    );
+
+    const subBarY = heroY + kpiH + 16;
+    const subBarH = heroSubLines.length * Math.round(fsLabel * 1.38) + 28;
+    drawRoundedRectPath(ctx, outerPad, subBarY, contentW, subBarH, 14);
+    ctx.fillStyle = isHeroDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)';
+    ctx.fill();
+
+    let subTextY = subBarY + 34;
+    ctx.fillStyle = design.tableHeaderTextColor;
+    ctx.font = `600 ${fsLabel}px ${fontStack}`;
+    for (const sl of heroSubLines) {
+      ctx.fillText(sl, outerPad + 24, subTextY);
+      subTextY += Math.round(fsLabel * 1.38);
+    }
+
+    return curY + heroStripH + 28;
+  };
+
+  const paintContinuationHeader = (
+    ctx: CanvasRenderingContext2D,
+    pageNum: number,
+    totalPages: number
+  ): number => {
+    const y = topBarH;
+    ctx.fillStyle = design.tableHeaderBgColor;
+    ctx.fillRect(0, y, W, contHeaderH);
 
     ctx.fillStyle = heroAccentColor;
-    ctx.font = `800 ${fsBody}px ${fontStack}`;
-    ctx.fillText(showroom.salesName, outerPad, footY + 48);
-
-    ctx.fillStyle = design.tableHeaderTextColor;
-    ctx.font = `500 ${fsLabel}px ${fontStack}`;
-    ctx.fillText(showroom.showroomName, outerPad, footY + 84);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = design.tableHeaderTextColor;
-    ctx.font = `700 ${fsBody - 1}px ${fontStack}`;
+    ctx.font = `700 ${fsLabel - 1}px ${fontStack}`;
     ctx.fillText(
-      `โทร: ${showroom.salesPhone || showroom.phone}`,
-      W - outerPad,
-      footY + 48
+      isAnonymous
+        ? 'ใบเสนอราคารถยนต์ (รายละเอียดเพิ่มเติม)'
+        : `${showroom.showroomName || 'ใบเสนอราคา'} · รายละเอียดเพิ่มเติม`,
+      outerPad,
+      y + 42
     );
-    ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
-    ctx.font = `600 ${fsLabel}px ${fontStack}`;
-    ctx.fillText(`LINE: ${showroom.lineId}`, W - outerPad, footY + 84);
+
+    ctx.fillStyle = design.tableHeaderTextColor;
+    ctx.font = `800 ${fsShowroom}px ${fontStack}`;
+    const titleStr = `${calc.trim.modelName} — ${calc.trim.trimName}`;
+    ctx.fillText(titleStr.slice(0, 42), outerPad, y + 90);
+
+    // Page badge on right
+    const badge = `หน้า ${pageNum} / ${totalPages}`;
+    ctx.font = `800 ${fsLabel}px ${fontStack}`;
+    const bw = ctx.measureText(badge).width + 34;
+    drawRoundedRectPath(ctx, W - outerPad - bw, y + 36, bw, 46, 12);
+    ctx.fillStyle = design.primaryColor;
+    ctx.fill();
+    ctx.fillStyle = badgeTextColor;
+    ctx.textAlign = 'center';
+    ctx.fillText(badge, W - outerPad - bw / 2, y + 67);
     ctx.textAlign = 'left';
-  }
 
-  const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
+    return y + contHeaderH + 24;
+  };
+
+  const paintFooter = (
+    ctx: CanvasRenderingContext2D,
+    canvasH: number,
+    pageNum: number,
+    totalPages: number
+  ) => {
+    const footY = canvasH - footerH;
+    if (!isAnonymous) {
+      ctx.fillStyle = design.tableHeaderBgColor;
+      ctx.fillRect(0, footY, W, footerH);
+
+      ctx.fillStyle = heroAccentColor;
+      ctx.font = `800 ${fsBody}px ${fontStack}`;
+      ctx.fillText(showroom.salesName, outerPad, footY + 48);
+
+      ctx.fillStyle = design.tableHeaderTextColor;
+      ctx.font = `500 ${fsLabel}px ${fontStack}`;
+      const leftSub =
+        totalPages > 1
+          ? `${showroom.showroomName}  ·  หน้า ${pageNum} / ${totalPages}`
+          : showroom.showroomName;
+      ctx.fillText(leftSub, outerPad, footY + 84);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = design.tableHeaderTextColor;
+      ctx.font = `700 ${fsBody - 1}px ${fontStack}`;
+      ctx.fillText(
+        `โทร: ${showroom.salesPhone || showroom.phone}`,
+        W - outerPad,
+        footY + 48
+      );
+      ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.82)' : 'rgba(15,23,42,0.75)';
+      ctx.font = `600 ${fsLabel}px ${fontStack}`;
+      ctx.fillText(`LINE: ${showroom.lineId}`, W - outerPad, footY + 84);
+      ctx.textAlign = 'left';
+    } else if (totalPages > 1) {
+      ctx.fillStyle = mutedBodyColor;
+      ctx.font = `600 ${fsLabel - 2}px ${fontStack}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`หน้า ${pageNum} / ${totalPages}`, W / 2, canvasH - 22);
+      ctx.textAlign = 'left';
+    }
+  };
+
   const ext = format === 'jpg' ? 'jpg' : 'png';
-  const dataUrl = canvas.toDataURL(mimeType, 0.95);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => {
-        if (b) resolve(b);
-        else reject(new Error('ไม่สามารถสร้างไฟล์รูปภาพใบเสนอราคาได้'));
-      },
-      mimeType,
-      0.95
-    );
-  });
-
   const safeBase = `ใบเสนอราคา_${calc.trim.modelName}_${calc.trim.trimName}`
     .replace(/\s+/g, '_')
     .replace(/[^\w\u0E00-\u0E7F-]/g, '');
 
-  return {
-    dataUrl,
-    blob,
-    filename: `${safeBase}.${ext}`,
-    mimeType,
-  };
+  const totalPages = plannedPages.length;
+  const results: QuotationCanvasResult[] = [];
+
+  for (let i = 0; i < totalPages; i++) {
+    const plan = plannedPages[i];
+    const pageNum = i + 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = Math.round(plan.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('ไม่สามารถวาดใบเสนอราคาลงบน Canvas ได้');
+    }
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = design.backgroundColor;
+    ctx.fillRect(0, 0, W, canvas.height);
+
+    ctx.fillStyle = design.primaryColor;
+    ctx.fillRect(0, 0, W, topBarH);
+
+    let y = plan.isFirst
+      ? paintPageOneHeader(ctx)
+      : paintContinuationHeader(ctx, pageNum, totalPages);
+
+    for (let bIdx = 0; bIdx < plan.blocks.length; bIdx++) {
+      const blk = plan.blocks[bIdx];
+      blk.draw(ctx, y);
+      y += blk.height + (bIdx < plan.blocks.length - 1 ? sectionGap : 0);
+    }
+
+    paintFooter(ctx, canvas.height, pageNum, totalPages);
+
+    const filename =
+      totalPages > 1 ? `${safeBase}_หน้า${pageNum}.${ext}` : `${safeBase}.${ext}`;
+    const pageLabel = plan.blocks.map((b) => b.label).join(' · ');
+
+    results.push(
+      await canvasToResult(canvas, format, filename, pageNum, totalPages, pageLabel)
+    );
+  }
+
+  return results;
+}
+
+export async function buildQuotationCanvasImage(
+  params: BuildQuotationCanvasParams
+): Promise<QuotationCanvasResult> {
+  const pages = await buildQuotationCanvasPages({
+    ...params,
+    autoSplitPages: false,
+  });
+  return pages[0];
 }
 
 export async function buildBenefitsSummaryCanvasImage(
@@ -1387,21 +1686,14 @@ export async function buildBenefitsSummaryCanvasImage(
     ...(designOverride || {}),
   };
 
-  const fontStack = `"${design.fontFamily}", "Noto Sans Thai", "Prompt", "Sarabun", "Kanit", "IBM Plex Sans Thai", "Leelawadee UI", "Thonburi", "Tahoma", system-ui, sans-serif`;
+  const detailMode: QuotationDetailMode =
+    params.detailMode || design.detailMode || 'standard';
+  const fontSizeMode: QuotationFontSizeMode =
+    params.fontSizeMode || design.fontSizeMode || 'large';
 
-  if (document.fonts) {
-    try {
-      await Promise.all([
-        document.fonts.ready,
-        document.fonts.load(`400 28px "${design.fontFamily}"`),
-        document.fonts.load(`600 28px "${design.fontFamily}"`),
-        document.fonts.load(`700 32px "${design.fontFamily}"`),
-        document.fonts.load(`800 44px "${design.fontFamily}"`),
-      ]);
-    } catch {
-      await document.fonts.ready.catch(() => {});
-    }
-  }
+  const fontStack = `"${design.fontFamily}", "Noto Sans Thai", "Sarabun", "Prompt", "Kanit", "IBM Plex Sans Thai", "Leelawadee UI", "Thonburi", "Tahoma", system-ui, sans-serif`;
+
+  await ensureThaiFontsLoaded(design.fontFamily);
 
   const isAnonymous = Boolean(state.anonymousMode);
   const selectedFreebies = settings.freebiePresets.filter((f) =>
@@ -1449,8 +1741,12 @@ export async function buildBenefitsSummaryCanvasImage(
   const cardPadX = 36;
   const cardInnerW = contentW - cardPadX * 2;
 
-  const rawBase = Math.min(18, Math.max(11, Number(design.fontSizePx) || 14));
-  const scale = rawBase / 14;
+  const effectiveBase = resolveEffectiveBaseFontPx(
+    fontSizeMode,
+    design.fontSizePx,
+    detailMode
+  );
+  const scale = effectiveBase / 14;
   const fsLabel = Math.round(23 * scale);
   const fsBody = Math.round(26 * scale);
   const fsRowVal = Math.round(27 * scale);
@@ -1913,7 +2209,6 @@ export async function buildBenefitsSummaryCanvasImage(
     hy += 36;
   }
 
-  // Prominent Net Car Price Box inside Hero
   const priceBoxY = curY + heroShowcaseH - netPriceHeroH - 34;
   drawRoundedRectPath(ctx, outerPad, priceBoxY, contentW, netPriceHeroH, 18);
   ctx.fillStyle = isHeroDark
@@ -2169,28 +2464,17 @@ export async function buildBenefitsSummaryCanvasImage(
     ctx.textAlign = 'left';
   }
 
-  const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
   const ext = format === 'jpg' ? 'jpg' : 'png';
-  const dataUrl = canvas.toDataURL(mimeType, 0.95);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => {
-        if (b) resolve(b);
-        else reject(new Error('ไม่สามารถสร้างรูปภาพข้อเสนอราคาและของแถมได้'));
-      },
-      mimeType,
-      0.95
-    );
-  });
-
   const safeBase = `ข้อเสนอราคาและของแถม_${calc.trim.modelName}_${calc.trim.trimName}`
     .replace(/\s+/g, '_')
     .replace(/[^\w\u0E00-\u0E7F-]/g, '');
 
-  return {
-    dataUrl,
-    blob,
-    filename: `${safeBase}.${ext}`,
-    mimeType,
-  };
+  return canvasToResult(
+    canvas,
+    format,
+    `${safeBase}.${ext}`,
+    1,
+    1,
+    'สรุปราคา & ของแถม'
+  );
 }

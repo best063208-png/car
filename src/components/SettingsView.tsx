@@ -653,10 +653,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    ขนาดตัวอักษรพื้นฐาน
+                    ขนาดตัวอักษรพื้นฐาน (สำหรับมือถือและ LINE)
                   </label>
                   <span className="text-xs font-mono-num font-bold text-amber-700 dark:text-amber-300">
-                    {activeDesign.fontSizePx} px
+                    {activeDesign.fontSizeMode === 'auto'
+                      ? `Auto (${activeDesign.fontSizePx} px)`
+                      : `${activeDesign.fontSizePx} px`}
                   </span>
                 </div>
                 <input
@@ -665,31 +667,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   max={17}
                   step={1}
                   value={activeDesign.fontSizePx}
-                  onChange={(e) =>
-                    updateDesign({ fontSizePx: Number(e.target.value) || 14 })
-                  }
+                  onChange={(e) => {
+                    const px = Number(e.target.value) || 15;
+                    updateDesign({
+                      fontSizePx: px,
+                      fontSizeMode:
+                        px >= 16 ? 'xlarge' : px >= 15 ? 'large' : 'medium',
+                    });
+                  }}
                   className="w-full accent-amber-500 cursor-pointer"
                 />
                 <div className="grid grid-cols-4 gap-1.5">
                   {[
-                    { px: 12, label: 'เล็ก (12)' },
-                    { px: 14, label: 'กลาง (14)' },
-                    { px: 15, label: 'ใหญ่ (15)' },
-                    { px: 16, label: 'ใหญ่มาก (16)' },
-                  ].map((s) => (
-                    <button
-                      key={s.px}
-                      type="button"
-                      onClick={() => updateDesign({ fontSizePx: s.px })}
-                      className={`min-h-[36px] py-1 px-2 text-xs font-semibold rounded-lg border cursor-pointer ${
-                        activeDesign.fontSizePx === s.px
-                          ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
+                    { mode: 'auto' as const, px: 15, label: 'Auto' },
+                    { mode: 'medium' as const, px: 14, label: 'กลาง (14)' },
+                    { mode: 'large' as const, px: 15, label: 'ใหญ่ (15)' },
+                    { mode: 'xlarge' as const, px: 16, label: 'ใหญ่มาก (16)' },
+                  ].map((s) => {
+                    const isActive =
+                      s.mode === 'auto'
+                        ? activeDesign.fontSizeMode === 'auto'
+                        : activeDesign.fontSizeMode !== 'auto' &&
+                          activeDesign.fontSizePx === s.px;
+                    return (
+                      <button
+                        key={s.mode}
+                        type="button"
+                        onClick={() =>
+                          updateDesign({
+                            fontSizePx: s.px,
+                            fontSizeMode: s.mode,
+                          })
+                        }
+                        className={`min-h-[36px] py-1 px-2 text-xs font-semibold rounded-lg border cursor-pointer ${
+                          isActive
+                            ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/60'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

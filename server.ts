@@ -7,10 +7,14 @@ import crypto from 'crypto';
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data/uploads');
+const QUOTATIONS_DIR = path.resolve(process.cwd(), 'data/quotations');
 const METADATA_PATH = path.join(UPLOADS_DIR, 'metadata.json');
 
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+if (!fs.existsSync(QUOTATIONS_DIR)) {
+  fs.mkdirSync(QUOTATIONS_DIR, { recursive: true });
 }
 
 interface StoredUploadRecord {
@@ -41,6 +45,7 @@ const EXT_MIME_MAP: Record<string, string> = {
 };
 
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9_-]+\.(jpg|png|webp|pdf)$/;
+const SAFE_QUOTE_ID_RE = /^[a-zA-Z0-9_-]{6,64}$/;
 const ALLOWED_CATEGORIES = new Set(['finance', 'brochure', 'gallery', 'general']);
 
 function readMetadata(): StoredUploadRecord[] {
@@ -209,6 +214,72 @@ async function startServer() {
       res.json({ deleted: true, filename });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถลบไฟล์ออนไลน์ได้' });
+    }
+  });
+
+  app.post('/api/shared-quotes', (req: Request, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || !body.calc || !body.state) {
+        res.status(400).json({ error: 'ข้อมูลใบเสนอราคาไม่ครบถ้วน' });
+        return;
+      }
+
+      const serialized = JSON.stringify(body);
+      if (Buffer.byteLength(serialized, 'utf8') > 512 * 1024) {
+        res.status(400).json({ error: 'ขนาดข้อมูลใบเสนอราคาเกินที่กำหนด' });
+        return;
+      }
+
+      const rawId =
+        typeof body.id === 'string' && SAFE_QUOTE_ID_RE.test(body.id)
+          ? body.id
+          : `qt_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+
+      const now = new Date().toISOString();
+      const record = {
+        ...body,
+        id: rawId,
+        createdAt: typeof body.createdAt === 'string' ? body.createdAt : now,
+        updatedAt: now,
+      };
+
+      const targetPath = path.join(QUOTATIONS_DIR, `${rawId}.json`);
+      if (!targetPath.startsWith(QUOTATIONS_DIR)) {
+        res.status(400).json({ error: 'รหัสลิงก์ไม่ถูกต้อง' });
+        return;
+      }
+
+      fs.writeFileSync(targetPath, JSON.stringify(record, null, 2), 'utf8');
+      res.status(201).json({
+        id: rawId,
+        sharePath: `/?quote=${encodeURIComponent(rawId)}`,
+        item: record,
+      });
+    } catch {
+      res.status(500).json({ error: 'ไม่สามารถสร้างลิงก์ใบเสนอราคาออนไลน์ได้' });
+    }
+  });
+
+  app.get('/api/shared-quotes/:id', (req: Request, res: Response) => {
+    try {
+      const id = String(req.params.id || '');
+      if (!SAFE_QUOTE_ID_RE.test(id)) {
+        res.status(400).json({ error: 'รหัสใบเสนอราคาไม่ถูกต้อง' });
+        return;
+      }
+
+      const targetPath = path.join(QUOTATIONS_DIR, `${id}.json`);
+      if (!targetPath.startsWith(QUOTATIONS_DIR) || !fs.existsSync(targetPath)) {
+        res.status(404).json({ error: 'ไม่พบใบเสนอราคาออนไลน์ที่ระบุ' });
+        return;
+      }
+
+      const raw = fs.readFileSync(targetPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      res.json({ item: parsed });
+    } catch {
+      res.status(500).json({ error: 'ไม่สามารถโหลดใบเสนอราคาออนไลน์ได้' });
     }
   });
 

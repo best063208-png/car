@@ -21,6 +21,10 @@ export type QuotationFontFamily =
 
 export type LogoPosition = 'left' | 'center' | 'right';
 
+export type QuotationDetailMode = 'compact' | 'standard' | 'full';
+
+export type QuotationFontSizeMode = 'auto' | 'medium' | 'large' | 'xlarge';
+
 export interface QuotationDesignConfig {
   presetId: string;
   primaryColor: string;
@@ -33,6 +37,9 @@ export interface QuotationDesignConfig {
   sectionTitleColor: string;
   fontFamily: QuotationFontFamily;
   fontSizePx: number;
+  fontSizeMode?: QuotationFontSizeMode;
+  detailMode?: QuotationDetailMode;
+  autoSplitPages?: boolean;
   logoPosition: LogoPosition;
 }
 
@@ -296,4 +303,18 @@ export interface SavedPaymentComparison {
   priceBasis: ComparisonPriceBasis;
   note: string;
   plans: PaymentComparisonPlanInput[];
+}
+
+export interface SharedQuotationSnapshot {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  variant: 'full' | 'summary';
+  detailMode: QuotationDetailMode;
+  fontSizeMode: QuotationFontSizeMode;
+  showroom: ShowroomInfo;
+  design: QuotationDesignConfig;
+  state: QuoteState;
+  calc: CalculatedQuote;
+  freebieLabels: string[];
 }

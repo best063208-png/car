@@ -3,6 +3,7 @@ import {
   CalculatedQuote,
   DealerSettings,
   DownPercentTier,
+  QuotationDetailMode,
   QuoteState,
 } from '../types/dealer';
 
@@ -295,12 +296,20 @@ export function calculateQuote(
   };
 }
 
+export interface LineShareTextOptions {
+  detailMode?: QuotationDetailMode;
+  onlineLink?: string;
+}
+
 export function buildLineShareText(
   settings: DealerSettings,
   state: QuoteState,
-  calc: CalculatedQuote
+  calc: CalculatedQuote,
+  options?: LineShareTextOptions
 ): string {
   const { showroom } = settings;
+  const detailMode: QuotationDetailMode = options?.detailMode || 'standard';
+  const onlineLink = options?.onlineLink?.trim() || '';
   const selectedFreebies = settings.freebiePresets
     .filter((f) => state.selectedFreebieIds.includes(f.id))
     .map((f) => f.label);
@@ -316,8 +325,38 @@ export function buildLineShareText(
     (item) => item.category !== 'accessory'
   );
 
+  if (detailMode === 'compact') {
+    const compactLines: string[] = [
+      `🚗 ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`,
+      state.vehicleColor?.trim() ? `🎨 สีรถ: ${state.vehicleColor.trim()}` : '',
+      state.customerName.trim() ? `เรียน คุณ${state.customerName.trim()}` : '',
+      ``,
+      `💰 ราคารถสุทธิ: ${formatTHB(calc.netCarPrice)} บาท${
+        calc.vehicleDiscount > 0
+          ? ` (ลดแล้ว -${formatTHB(calc.vehicleDiscount)} บาท)`
+          : ''
+      }`,
+      ...(calc.isCashPurchase
+        ? [`📌 ชำระเงินสดเต็มจำนวน (ไม่มีดอกเบี้ย)`]
+        : [
+            `• เงินดาวน์ (${downPctLabel}): ${formatTHB(calc.netDownPayment)} บาท`,
+            `• ผ่อน ${calc.tenorMonths} งวด (${calc.effectiveInterestRate.toFixed(2)}% ต่อปี): ${formatTHB(
+              calc.monthlyInstallment
+            )} บาท/เดือน`,
+          ]),
+      `✅ ยอดชำระวันรับรถสุทธิ: ${formatTHB(calc.totalDeliveryCashDue)} บาท`,
+      state.promotionNote.trim() ? `🔥 โปรโมชั่น: ${state.promotionNote.trim()}` : '',
+      onlineLink ? `\n🔗 เปิดอ่านใบเสนอราคาบนมือถือ:\n${onlineLink}` : '',
+      !state.anonymousMode
+        ? `\nติดต่อ ${showroom.salesName} (${showroom.showroomName})\nโทร: ${showroom.salesPhone || showroom.phone} | LINE: ${showroom.lineId}`
+        : '',
+    ];
+    return compactLines.filter(Boolean).join('\n').trim();
+  }
+
   const lines: string[] = [
     `🚗 ใบเสนอราคา ${calc.trim.modelName} ${calc.trim.trimName}`,
+    state.vehicleColor?.trim() ? `🎨 สีรถ: ${state.vehicleColor.trim()}` : '',
     state.customerName.trim() ? `เรียน คุณ${state.customerName.trim()}` : '',
     state.customerPhone.trim() ? `📞 โทร: ${state.customerPhone.trim()}` : '',
     state.bookingDetails?.trim()
@@ -332,6 +371,9 @@ export function buildLineShareText(
       : '',
     calc.netCarPrice !== calc.normalPrice
       ? `✨ ราคารถสุทธิ: ${formatTHB(calc.netCarPrice)} บาท`
+      : '',
+    detailMode === 'full'
+      ? `• ราคารถไม่รวม VAT 7%: ${formatTHBDecimal(calc.priceBeforeVat)} บาท (VAT ${formatTHBDecimal(calc.carVatAmount)} บาท)`
       : '',
     !calc.isCashPurchase && calc.downPaymentSubsidy > 0
       ? `🎉 ส่วนลดเงินดาวน์ (ซับดาวน์): ${formatTHB(calc.downPaymentSubsidy)} บาท`
@@ -428,6 +470,17 @@ export function buildLineShareText(
     lines.push(`📝 หมายเหตุ: ${state.quoteNote.trim()}`);
   }
 
+  if (detailMode === 'full' && state.financeNote?.trim()) {
+    lines.push(``);
+    lines.push(`🏦 เงื่อนไขเพิ่มเติมสำหรับไฟแนนซ์: ${state.financeNote.trim()}`);
+  }
+
+  if (onlineLink) {
+    lines.push(``);
+    lines.push(`🔗 เปิดดูใบเสนอราคาออนไลน์บนมือถือ:`);
+    lines.push(onlineLink);
+  }
+
   if (!state.anonymousMode) {
     lines.push(``);
     lines.push(`สอบถามรายละเอียดเพิ่มเติม ติดต่อ ${showroom.salesName} (${showroom.showroomName})`);
@@ -451,7 +504,8 @@ export function buildLineShareText(
 export function buildBenefitsSummaryLineText(
   settings: DealerSettings,
   state: QuoteState,
-  calc: CalculatedQuote
+  calc: CalculatedQuote,
+  onlineLink = ''
 ): string {
   const { showroom } = settings;
   const selectedFreebies = settings.freebiePresets
@@ -501,6 +555,12 @@ export function buildBenefitsSummaryLineText(
   if (state.quoteNote.trim()) {
     lines.push(``);
     lines.push(`📝 หมายเหตุ: ${state.quoteNote.trim()}`);
+  }
+
+  if (onlineLink.trim()) {
+    lines.push(``);
+    lines.push(`🔗 เปิดดูรายละเอียดบนมือถือ:`);
+    lines.push(onlineLink.trim());
   }
 
   if (!state.anonymousMode) {

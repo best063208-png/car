@@ -28,6 +28,7 @@ import {
   QuotationPreviewView,
 } from './components/QuotationPreviewView';
 import { SettingsTab, SettingsView } from './components/SettingsView';
+import { SharedQuotationCustomerView } from './components/SharedQuotationCustomerView';
 import { StepWizard } from './components/StepWizard';
 import { VehicleColorsGalleryView } from './components/VehicleColorsGalleryView';
 import {
@@ -42,6 +43,8 @@ import {
   DealerSettings,
   FinanceAttachment,
   PaymentComparisonPlanInput,
+  QuotationDetailMode,
+  QuotationFontSizeMode,
   QuoteSession,
   QuoteState,
   SavedSpecialInterestPreset,
@@ -50,15 +53,15 @@ import {
   WizardStep,
 } from './types/dealer';
 import {
-  exportDataUrlAsImage,
-  exportImageDataUrlAsPdf,
+  exportDataUrlsAsImages,
+  exportImageDataUrlsAsPdf,
   ExportImageFormat,
   isIosDevice,
-  shareImageDataUrl,
+  shareImageDataUrls,
 } from './utils/exportQuote';
 import {
   buildBenefitsSummaryCanvasImage,
-  buildQuotationCanvasImage,
+  buildQuotationCanvasPages,
 } from './utils/quotationCanvas';
 import {
   buildBenefitsSummaryLineText,
@@ -66,6 +69,7 @@ import {
   calculateQuote,
   getLineShareUrl,
 } from './utils/finance';
+import { createSharedQuotationLink } from './utils/sharedQuoteService';
 import {
   deleteOnlineUpload,
   fetchOnlineUploads,
@@ -304,6 +308,15 @@ function loadSavedQuoteSessions(settings: DealerSettings): QuoteSession[] {
 }
 
 export default function App() {
+  const [sharedQuoteId, setSharedQuoteId] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('quote')?.trim();
+      return q || null;
+    } catch {
+      return null;
+    }
+  });
   const [settings, setSettings] = useState<DealerSettings>(() =>
     loadSavedSettings()
   );
@@ -320,6 +333,24 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>('calculator');
   const [quotationPreviewTab, setQuotationPreviewTab] =
     useState<QuotationPreviewMode>('single');
+  const [quotationDetailMode, setQuotationDetailMode] =
+    useState<QuotationDetailMode>(
+      () =>
+        loadSavedSettings().quotationDesign?.detailMode || 'standard'
+    );
+  const [quotationFontSizeMode, setQuotationFontSizeMode] =
+    useState<QuotationFontSizeMode>(
+      () =>
+        loadSavedSettings().quotationDesign?.fontSizeMode || 'large'
+    );
+  const [quotationAutoSplitPages, setQuotationAutoSplitPages] = useState<boolean>(
+    () => loadSavedSettings().quotationDesign?.autoSplitPages ?? true
+  );
+  const [includeOnlineLinkInShare, setIncludeOnlineLinkInShare] = useState(true);
+  const [sharedQuoteLinks, setSharedQuoteLinks] = useState<
+    Record<string, { id: string; url: string }>
+  >({});
+  const [isCreatingOnlineLink, setIsCreatingOnlineLink] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] =
     useState<SettingsTab>('showroom');
   const [theme, setTheme] = useState<ThemeMode>(() => loadSavedTheme());
@@ -331,7 +362,7 @@ export default function App() {
   const [financeAttachmentsByQuoteId, setFinanceAttachmentsByQuoteId] =
     useState<Record<string, FinanceAttachment[]>>({});
   const [galleryModal, setGalleryModal] = useState<{
-    dataUrl: string | null;
+    dataUrls: string[];
     filename: string;
     permissionDenied: boolean;
   } | null>(null);
@@ -421,9 +452,26 @@ export default function App() {
     [settings, activeSession.state]
   );
 
+  const activeFullShareKey = `${activeSession.id}:full`;
+  const activeSummaryShareKey = `${activeSession.id}:summary`;
+  const activeOnlineLinkFull = sharedQuoteLinks[activeFullShareKey]?.url || '';
+  const activeOnlineLinkSummary =
+    sharedQuoteLinks[activeSummaryShareKey]?.url || '';
+
   const lineShareText = useMemo(
-    () => buildLineShareText(settings, activeSession.state, calc),
-    [settings, activeSession.state, calc]
+    () =>
+      buildLineShareText(settings, activeSession.state, calc, {
+        detailMode: quotationDetailMode,
+        onlineLink: includeOnlineLinkInShare ? activeOnlineLinkFull : '',
+      }),
+    [
+      settings,
+      activeSession.state,
+      calc,
+      quotationDetailMode,
+      includeOnlineLinkInShare,
+      activeOnlineLinkFull,
+    ]
   );
 
   const lineShareUrl = useMemo(
@@ -432,8 +480,20 @@ export default function App() {
   );
 
   const summaryLineShareText = useMemo(
-    () => buildBenefitsSummaryLineText(settings, activeSession.state, calc),
-    [settings, activeSession.state, calc]
+    () =>
+      buildBenefitsSummaryLineText(
+        settings,
+        activeSession.state,
+        calc,
+        includeOnlineLinkInShare ? activeOnlineLinkSummary : ''
+      ),
+    [
+      settings,
+      activeSession.state,
+      calc,
+      includeOnlineLinkInShare,
+      activeOnlineLinkSummary,
+    ]
   );
 
   const summaryLineShareUrl = useMemo(
@@ -552,6 +612,29 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSelectQuoteSession = (sessionId: string) => {
+    setActiveQuoteId(sessionId);
+    setQuotationPreviewTab('single');
+    setActiveView('quotation');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast('เปิดใบเสนอราคาที่เลือกแล้ว');
+  };
+
+  const handleDeleteQuoteSession = (sessionId: string) => {
+    setQuoteSessions((prevList) => {
+      if (prevList.length <= 1) {
+        showToast('ต้องมีใบเสนอราคาอย่างน้อย 1 รายการในระบบ');
+        return prevList;
+      }
+      const nextList = prevList.filter((item) => item.id !== sessionId);
+      if (activeQuoteId === sessionId && nextList[0]) {
+        setActiveQuoteId(nextList[0].id);
+      }
+      showToast('ลบใบเสนอราคาที่เลือกแล้ว');
+      return nextList;
+    });
+  };
+
   const handleSaveBenefitsToModel = (
     trimId: string,
     benefits: BenefitCategories
@@ -655,19 +738,83 @@ export default function App() {
       .replace(/[^\w\u0E00-\u0E7F-]/g, '');
   };
 
-  const renderQuoteCanvasByVariant = (
+  const renderQuoteCanvasPagesByVariant = async (
     variant: QuotationExportVariant,
     format: ExportImageFormat
   ) => {
-    const params = {
+    if (variant === 'summary') {
+      const single = await buildBenefitsSummaryCanvasImage({
+        settings,
+        state: activeSession.state,
+        calc,
+        format,
+      });
+      return [single];
+    }
+    return buildQuotationCanvasPages({
       settings,
       state: activeSession.state,
       calc,
       format,
-    };
-    return variant === 'summary'
-      ? buildBenefitsSummaryCanvasImage(params)
-      : buildQuotationCanvasImage(params);
+      detailMode: quotationDetailMode,
+      fontSizeMode: quotationFontSizeMode,
+      autoSplitPages: quotationAutoSplitPages,
+    });
+  };
+
+  const handleCreateOnlineLink = async (
+    variant: QuotationExportVariant = 'full',
+    silentCopy = false
+  ): Promise<string | null> => {
+    const shareKey = `${activeSession.id}:${variant}`;
+    setIsCreatingOnlineLink(true);
+    try {
+      const result = await createSharedQuotationLink({
+        existingShareId: sharedQuoteLinks[shareKey]?.id,
+        settings,
+        state: activeSession.state,
+        calc,
+        variant,
+        detailMode: quotationDetailMode,
+        fontSizeMode: quotationFontSizeMode,
+        design: {
+          ...DEFAULT_QUOTATION_DESIGN,
+          ...(settings.quotationDesign || {}),
+          detailMode: quotationDetailMode,
+          fontSizeMode: quotationFontSizeMode,
+          autoSplitPages: quotationAutoSplitPages,
+        },
+      });
+      setSharedQuoteLinks((prev) => ({
+        ...prev,
+        [shareKey]: { id: result.id, url: result.shareUrl },
+      }));
+      if (!silentCopy) {
+        try {
+          await navigator.clipboard.writeText(result.shareUrl);
+          showToast('สร้างและคัดลอกลิงก์ใบเสนอราคาออนไลน์เรียบร้อยแล้ว');
+        } catch {
+          showToast('สร้างลิงก์ใบเสนอราคาออนไลน์แล้ว');
+        }
+      }
+      return result.shareUrl;
+    } catch {
+      if (!silentCopy) {
+        showToast('ไม่สามารถสร้างลิงก์ออนไลน์ได้ในขณะนี้');
+      }
+      return null;
+    } finally {
+      setIsCreatingOnlineLink(false);
+    }
+  };
+
+  const handleCopyOnlineLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('คัดลอกลิงก์ใบเสนอราคาออนไลน์แล้ว');
+    } catch {
+      showToast('ไม่สามารถคัดลอกลิงก์อัตโนมัติได้');
+    }
   };
 
   const handleShareImage = async (variant: QuotationExportVariant = 'full') => {
@@ -675,23 +822,61 @@ export default function App() {
     const titlePrefix =
       variant === 'summary' ? 'สรุปราคา & ของแถม' : 'ใบเสนอราคา';
     try {
-      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
-      const result = await shareImageDataUrl(
-        rendered.dataUrl,
-        rendered.filename,
-        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`
+      let shareTextToSend =
+        variant === 'summary' ? summaryLineShareText : lineShareText;
+
+      if (includeOnlineLinkInShare) {
+        const shareKey = `${activeSession.id}:${variant}`;
+        const existingUrl = sharedQuoteLinks[shareKey]?.url;
+        const ensuredUrl =
+          existingUrl || (await handleCreateOnlineLink(variant, true));
+        if (ensuredUrl) {
+          shareTextToSend =
+            variant === 'summary'
+              ? buildBenefitsSummaryLineText(
+                  settings,
+                  activeSession.state,
+                  calc,
+                  ensuredUrl
+                )
+              : buildLineShareText(settings, activeSession.state, calc, {
+                  detailMode: quotationDetailMode,
+                  onlineLink: ensuredUrl,
+                });
+        }
+      }
+
+      const pages = await renderQuoteCanvasPagesByVariant(variant, 'png');
+      const result = await shareImageDataUrls(
+        pages,
+        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`,
+        shareTextToSend
       );
+
       if (result === 'permission_denied') {
         setGalleryModal({
-          dataUrl: rendered.dataUrl,
-          filename: rendered.filename,
+          dataUrls: pages.map((p) => p.dataUrl),
+          filename: pages[0]?.filename || `${buildSafeFilename(variant)}.png`,
           permissionDenied: true,
         });
-        showToast('สิทธิ์เข้าถึงรูปภาพ/การแชร์ถูกจำกัด กรุณาดูวิธีอนุญาตหรือกดค้างที่รูปเพื่อบันทึก');
+        showToast('สิทธิ์เข้าถึงรูปภาพ/การแชร์ถูกจำกัด กรุณากดค้างที่รูปเพื่อบันทึก');
+      } else if (result === 'shared_with_text') {
+        showToast(
+          pages.length > 1
+            ? `เปิดแชร์ภาพ (${pages.length} หน้า) พร้อมข้อความเข้า LINE แล้ว`
+            : 'เปิดหน้าต่างแชร์รูปภาพพร้อมข้อความเข้า LINE เรียบร้อยแล้ว'
+        );
+      } else if (result === 'shared') {
+        try {
+          await navigator.clipboard.writeText(shareTextToSend);
+          showToast('แชร์รูปภาพแล้ว และคัดลอกข้อความแนบ LINE ให้เรียบร้อย');
+        } catch {
+          showToast('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
+        }
       } else {
         showToast(
-          result === 'shared'
-            ? 'เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว'
+          pages.length > 1
+            ? `บันทึกรูปภาพ ${pages.length} หน้าแล้ว สามารถเลือกส่งเข้า LINE ได้ทันที`
             : `บันทึกรูปภาพ${titlePrefix}แล้ว สามารถส่งต่อเข้า LINE ได้ทันที`
         );
       }
@@ -712,10 +897,9 @@ export default function App() {
     const titlePrefix =
       variant === 'summary' ? 'สรุปราคา & ของแถม' : 'ใบเสนอราคา';
     try {
-      const rendered = await renderQuoteCanvasByVariant(variant, format);
-      const result = await exportDataUrlAsImage(
-        rendered.dataUrl,
-        rendered.filename,
+      const pages = await renderQuoteCanvasPagesByVariant(variant, format);
+      const result = await exportDataUrlsAsImages(
+        pages,
         format,
         `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`
       );
@@ -725,21 +909,24 @@ export default function App() {
         );
       } else if (result.method === 'permission_denied') {
         setGalleryModal({
-          dataUrl: result.dataUrl,
+          dataUrls: pages.map((p) => p.dataUrl),
           filename: result.filename,
           permissionDenied: true,
         });
         showToast('ไม่สามารถบันทึกอัตโนมัติได้ กรุณาตรวจสอบสิทธิ์รูปภาพหรือกดค้างเพื่อบันทึก');
       } else if (isIosDevice()) {
-        // On iPhone Safari inside embedded views, also display long-press save dialog
         setGalleryModal({
-          dataUrl: result.dataUrl,
+          dataUrls: pages.map((p) => p.dataUrl),
           filename: result.filename,
           permissionDenied: false,
         });
         showToast('สร้างรูปภาพแล้ว — สามารถกดค้างที่รูปเพื่อบันทึกลง Photos ได้ทันที');
       } else {
-        showToast(`บันทึกรูปภาพ ${result.filename} เรียบร้อยแล้ว`);
+        showToast(
+          pages.length > 1
+            ? `บันทึกรูปภาพ ${pages.length} หน้าเรียบร้อยแล้ว`
+            : `บันทึกรูปภาพ ${result.filename} เรียบร้อยแล้ว`
+        );
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError')) {
@@ -754,17 +941,17 @@ export default function App() {
     variant: QuotationExportVariant = 'full'
   ) => {
     const fallbackFilename = `${buildSafeFilename(variant)}.png`;
-    let dataUrl: string | null = null;
+    let dataUrls: string[] = [];
     let filename = fallbackFilename;
     try {
-      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
-      dataUrl = rendered.dataUrl;
-      filename = rendered.filename;
+      const pages = await renderQuoteCanvasPagesByVariant(variant, 'png');
+      dataUrls = pages.map((p) => p.dataUrl);
+      filename = pages[0]?.filename || fallbackFilename;
     } catch {
-      dataUrl = null;
+      dataUrls = [];
     }
     setGalleryModal({
-      dataUrl,
+      dataUrls,
       filename,
       permissionDenied: false,
     });
@@ -781,11 +968,16 @@ export default function App() {
   const handleExportPdf = async (variant: QuotationExportVariant = 'full') => {
     setIsExporting(true);
     try {
-      const rendered = await renderQuoteCanvasByVariant(variant, 'png');
-      await exportImageDataUrlAsPdf(rendered.dataUrl, buildSafeFilename(variant));
+      const pages = await renderQuoteCanvasPagesByVariant(variant, 'png');
+      await exportImageDataUrlsAsPdf(
+        pages.map((p) => p.dataUrl),
+        buildSafeFilename(variant)
+      );
       showToast(
         variant === 'summary'
           ? 'สร้างไฟล์ PDF สรุปราคาและของแถมเรียบร้อยแล้ว'
+          : pages.length > 1
+          ? `สร้างไฟล์ PDF ใบเสนอราคา (${pages.length} หน้า) เรียบร้อยแล้ว`
           : 'สร้างไฟล์ PDF ใบเสนอราคาเรียบร้อยแล้ว'
       );
     } catch {
@@ -832,6 +1024,15 @@ export default function App() {
       Boolean(settings.defaultAnonymousMode);
     setSettings(nextSettings);
     setLastSavedAt(savedAt);
+    if (nextSettings.quotationDesign?.fontSizeMode) {
+      setQuotationFontSizeMode(nextSettings.quotationDesign.fontSizeMode);
+    }
+    if (nextSettings.quotationDesign?.detailMode) {
+      setQuotationDetailMode(nextSettings.quotationDesign.detailMode);
+    }
+    if (typeof nextSettings.quotationDesign?.autoSplitPages === 'boolean') {
+      setQuotationAutoSplitPages(nextSettings.quotationDesign.autoSplitPages);
+    }
     if (anonChanged) {
       const nextAnon = Boolean(nextSettings.defaultAnonymousMode);
       setQuoteSessions((prevList) =>
@@ -1200,6 +1401,24 @@ export default function App() {
     { id: 'finance', shortLabel: 'ส่งไฟแนนซ์', icon: Send },
   ];
 
+  if (sharedQuoteId) {
+    return (
+      <SharedQuotationCustomerView
+        quoteId={sharedQuoteId}
+        onBackToApp={() => {
+          setSharedQuoteId(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('quote');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          } catch {
+            // Ignore history state errors
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-midnight-canvas text-slate-900 dark:text-slate-100 transition-colors duration-200">
       <OfflineIndicator />
@@ -1566,10 +1785,28 @@ export default function App() {
             lineShareUrl={lineShareUrl}
             summaryLineShareText={summaryLineShareText}
             summaryLineShareUrl={summaryLineShareUrl}
+            detailMode={quotationDetailMode}
+            fontSizeMode={quotationFontSizeMode}
+            autoSplitPages={quotationAutoSplitPages}
+            includeOnlineLinkInShare={includeOnlineLinkInShare}
+            onlineShareUrl={
+              quotationPreviewTab === 'summary'
+                ? activeOnlineLinkSummary
+                : activeOnlineLinkFull
+            }
+            isCreatingOnlineLink={isCreatingOnlineLink}
             previewMode={quotationPreviewTab}
             onChangePreviewMode={setQuotationPreviewTab}
+            onChangeDetailMode={setQuotationDetailMode}
+            onChangeFontSizeMode={setQuotationFontSizeMode}
+            onChangeAutoSplitPages={setQuotationAutoSplitPages}
+            onToggleIncludeOnlineLink={setIncludeOnlineLinkInShare}
+            onCreateOnlineLink={(v) => handleCreateOnlineLink(v)}
+            onCopyOnlineLink={handleCopyOnlineLink}
             isExporting={isExporting}
             onJumpToStep={(step) => handleChangeWizardStep(step)}
+            onSelectQuoteSession={handleSelectQuoteSession}
+            onDeleteQuoteSession={handleDeleteQuoteSession}
             onEditQuoteSession={handleEditQuoteSession}
             onCreateNewQuote={handleCreateNewQuote}
             onDuplicateActiveQuote={handleDuplicateActiveQuote}
@@ -1720,20 +1957,29 @@ export default function App() {
                 </button>
               </div>
 
-              {galleryModal.dataUrl && (
-                <div className="space-y-2.5">
-                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                    <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-2 text-center">
+              {galleryModal.dataUrls.length > 0 && (
+                <div className="space-y-3">
+                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 max-h-72 overflow-y-auto">
+                    <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 text-center">
                       กดค้างที่รูปภาพด้านล่าง แล้วเลือก &quot;บันทึกรูปภาพ&quot; / &quot;Add to Photos&quot;
                     </div>
-                    <img
-                      src={galleryModal.dataUrl}
-                      alt={galleryModal.filename}
-                      className="w-full max-h-64 object-contain rounded-lg mx-auto bg-white"
-                    />
+                    {galleryModal.dataUrls.map((url, idx) => (
+                      <div key={idx} className="space-y-1">
+                        {galleryModal.dataUrls.length > 1 && (
+                          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center">
+                            หน้า {idx + 1} / {galleryModal.dataUrls.length}
+                          </div>
+                        )}
+                        <img
+                          src={url}
+                          alt={`${galleryModal.filename} ${idx + 1}`}
+                          className="w-full max-h-60 object-contain rounded-lg mx-auto bg-white"
+                        />
+                      </div>
+                    ))}
                   </div>
                   <a
-                    href={galleryModal.dataUrl}
+                    href={galleryModal.dataUrls[0]}
                     download={galleryModal.filename}
                     className="btn-gold-copper w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl inline-flex items-center justify-center gap-2"
                   >

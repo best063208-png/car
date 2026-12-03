@@ -363,6 +363,179 @@ export async function exportImageDataUrlAsPdf(
   pdf.save(`${baseFilename.replace(/\.(png|jpg|pdf)$/i, '')}.pdf`);
 }
 
+export async function exportImageDataUrlsAsPdf(
+  dataUrls: string[],
+  baseFilename: string
+): Promise<void> {
+  if (dataUrls.length === 0) return;
+  if (dataUrls.length === 1) {
+    return exportImageDataUrlAsPdf(dataUrls[0], baseFilename);
+  }
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 8;
+  const usableWidth = pageWidth - margin * 2;
+  const usableHeight = pageHeight - margin * 2;
+
+  for (let i = 0; i < dataUrls.length; i++) {
+    const dataUrl = dataUrls[i];
+    const img = new Image();
+    img.src = dataUrl;
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () =>
+        reject(new Error('ไม่สามารถประมวลผลรูปภาพใบเสนอราคาได้'));
+    });
+
+    if (i > 0) {
+      pdf.addPage();
+    }
+
+    const imgRatio = img.width / img.height;
+    let renderWidth = usableWidth;
+    let renderHeight = renderWidth / imgRatio;
+    if (renderHeight > usableHeight) {
+      renderHeight = usableHeight;
+      renderWidth = renderHeight * imgRatio;
+    }
+    const offsetX = (pageWidth - renderWidth) / 2;
+    pdf.addImage(dataUrl, 'PNG', offsetX, margin, renderWidth, renderHeight);
+  }
+
+  pdf.save(`${baseFilename.replace(/\.(png|jpg|pdf)$/i, '')}.pdf`);
+}
+
+export async function exportDataUrlsAsImages(
+  pages: { dataUrl: string; filename: string; mimeType?: string }[],
+  format: ExportImageFormat = 'png',
+  title = 'ใบเสนอราคารถยนต์'
+): Promise<GallerySaveResult> {
+  if (pages.length <= 1 && pages[0]) {
+    return exportDataUrlAsImage(pages[0].dataUrl, pages[0].filename, format, title);
+  }
+
+  const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+  };
+
+  if (
+    isIosDevice() &&
+    typeof nav.share === 'function' &&
+    typeof nav.canShare === 'function'
+  ) {
+    try {
+      const files = await Promise.all(
+        pages.map(async (p) => {
+          const response = await fetch(p.dataUrl);
+          const blob = await response.blob();
+          return new File([blob], p.filename, { type: p.mimeType || mime });
+        })
+      );
+      if (nav.canShare({ files })) {
+        await nav.share({ title, files });
+        return {
+          method: 'share_sheet',
+          dataUrl: pages[0].dataUrl,
+          filename: pages[0].filename,
+        };
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      if (
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+      ) {
+        return {
+          method: 'permission_denied',
+          dataUrl: pages[0].dataUrl,
+          filename: pages[0].filename,
+        };
+      }
+    }
+  }
+
+  for (let i = 0; i < pages.length; i++) {
+    triggerFileDownload(pages[i].dataUrl, pages[i].filename);
+    if (i < pages.length - 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 260));
+    }
+  }
+
+  return {
+    method: 'download',
+    dataUrl: pages[0].dataUrl,
+    filename: pages[0].filename,
+  };
+}
+
+export async function shareImageDataUrls(
+  pages: { dataUrl: string; filename: string; mimeType?: string }[],
+  title: string,
+  shareText?: string
+): Promise<'shared_with_text' | 'shared' | 'downloaded' | 'permission_denied'> {
+  if (pages.length === 0) return 'downloaded';
+
+  const files = await Promise.all(
+    pages.map(async (p) => {
+      const response = await fetch(p.dataUrl);
+      const blob = await response.blob();
+      const mime = blob.type || p.mimeType || 'image/png';
+      return new File([blob], p.filename, { type: mime });
+    })
+  );
+
+  const nav = navigator as Navigator & {
+    canShare?: (data?: ShareData) => boolean;
+  };
+
+  if (typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+    if (shareText && nav.canShare({ files, text: shareText })) {
+      try {
+        await nav.share({ title, text: shareText, files });
+        return 'shared_with_text';
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        if (
+          err instanceof Error &&
+          (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+        ) {
+          return 'permission_denied';
+        }
+      }
+    }
+
+    if (nav.canShare({ files })) {
+      try {
+        await nav.share({ title, files });
+        return 'shared';
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        if (
+          err instanceof Error &&
+          (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+        ) {
+          return 'permission_denied';
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < pages.length; i++) {
+    triggerFileDownload(pages[i].dataUrl, pages[i].filename);
+    if (i < pages.length - 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 260));
+    }
+  }
+  return 'downloaded';
+}
+
 export type FinanceShareResult =
   | 'shared_with_files'
   | 'shared_files_only'

@@ -74,7 +74,10 @@ export const DEFAULT_QUOTATION_DESIGN: QuotationDesignConfig = {
   tableHeaderTextColor: '#ffffff',
   sectionTitleColor: '#0f172a',
   fontFamily: 'Noto Sans Thai',
-  fontSizePx: 14,
+  fontSizePx: 15,
+  fontSizeMode: 'large',
+  detailMode: 'standard',
+  autoSplitPages: true,
   logoPosition: 'left',
 };
 

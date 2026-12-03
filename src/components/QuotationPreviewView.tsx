@@ -16,17 +16,24 @@ import {
   FileText,
   Gift,
   HelpCircle,
+  History,
   Image as ImageIcon,
+  Link2,
+  Loader2,
   MessageSquare,
   Palette,
   Printer,
   Save,
   Send,
   Share2,
+  Smartphone,
+  Trash2,
 } from 'lucide-react';
 import {
   CalculatedQuote,
   DealerSettings,
+  QuotationDetailMode,
+  QuotationFontSizeMode,
   QuoteSession,
   WizardStep,
 } from '../types/dealer';
@@ -43,8 +50,9 @@ import {
 } from '../utils/finance';
 import { QuotationSheet } from './QuotationSheet';
 import { BenefitsSummarySheet } from './BenefitsSummarySheet';
+import { MobileQuotationPreviewModal } from './MobileQuotationPreviewModal';
 
-export type QuotationPreviewMode = 'single' | 'summary' | 'compare';
+export type QuotationPreviewMode = 'single' | 'summary' | 'compare' | 'history';
 export type QuotationExportVariant = 'full' | 'summary';
 
 interface QuotationPreviewViewProps {
@@ -57,9 +65,23 @@ interface QuotationPreviewViewProps {
   summaryLineShareText: string;
   summaryLineShareUrl: string;
   isExporting: boolean;
+  detailMode: QuotationDetailMode;
+  fontSizeMode: QuotationFontSizeMode;
+  autoSplitPages: boolean;
+  includeOnlineLinkInShare: boolean;
+  onlineShareUrl?: string;
+  isCreatingOnlineLink?: boolean;
   previewMode?: QuotationPreviewMode;
   onChangePreviewMode?: (mode: QuotationPreviewMode) => void;
+  onChangeDetailMode: (mode: QuotationDetailMode) => void;
+  onChangeFontSizeMode: (mode: QuotationFontSizeMode) => void;
+  onChangeAutoSplitPages: (autoSplit: boolean) => void;
+  onToggleIncludeOnlineLink: (include: boolean) => void;
+  onCreateOnlineLink: (variant?: QuotationExportVariant) => Promise<string | null> | void;
+  onCopyOnlineLink: (url: string) => void;
   onJumpToStep: (step: Exclude<WizardStep, 'preview'>) => void;
+  onSelectQuoteSession: (sessionId: string) => void;
+  onDeleteQuoteSession: (sessionId: string) => void;
   onEditQuoteSession: (
     sessionId: string,
     step: Exclude<WizardStep, 'preview'>
@@ -123,9 +145,23 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   summaryLineShareText,
   summaryLineShareUrl,
   isExporting,
+  detailMode,
+  fontSizeMode,
+  autoSplitPages,
+  includeOnlineLinkInShare,
+  onlineShareUrl,
+  isCreatingOnlineLink = false,
   previewMode: controlledPreviewMode,
   onChangePreviewMode,
+  onChangeDetailMode,
+  onChangeFontSizeMode,
+  onChangeAutoSplitPages,
+  onToggleIncludeOnlineLink,
+  onCreateOnlineLink,
+  onCopyOnlineLink,
   onJumpToStep,
+  onSelectQuoteSession,
+  onDeleteQuoteSession,
   onEditQuoteSession,
   onCreateNewQuote,
   onDuplicateActiveQuote,
@@ -154,6 +190,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
   }, [quoteSessions]);
 
   const [showTextPreview, setShowTextPreview] = useState(false);
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [imageFormat, setImageFormat] = useState<ExportImageFormat>('png');
   const [internalPreviewMode, setInternalPreviewMode] =
     useState<QuotationPreviewMode>('single');
@@ -329,13 +366,17 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
                 {previewMode === 'compare'
                   ? `เปรียบเทียบใบเสนอราคา (${quoteSessions.length} รายการที่บันทึกไว้)`
+                  : previewMode === 'history'
+                  ? `ประวัติใบเสนอราคาที่บันทึกไว้ (${quoteSessions.length} รายการ)`
                   : previewMode === 'summary'
                   ? 'ข้อเสนอราคาและของแถมเบื้องต้น (เฉพาะราคา ส่วนลด และของแถม)'
-                  : 'ใบเสนอราคาสำเร็จรูป'}
+                  : 'ใบเสนอราคาสำเร็จรูป (พร้อมส่ง LINE)'}
               </div>
               <h1 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white mt-0.5">
                 {previewMode === 'compare'
                   ? 'ตารางเปรียบเทียบค่างวดและค่าใช้จ่ายรวม'
+                  : previewMode === 'history'
+                  ? 'เปิดดู แก้ไข หรือส่งซ้ำจากรายการที่บันทึกไว้'
                   : `${calc.trim.modelName} (${calc.trim.trimName})${
                       session.state.customerName.trim()
                         ? ` — คุณ${session.state.customerName.trim()}`
@@ -345,7 +386,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-start lg:self-auto">
-              {/* Single vs Benefits Summary vs Side-by-Side Comparison Switcher */}
+              {/* Single vs Benefits Summary vs Comparison vs History Switcher */}
               <div className="inline-flex flex-wrap items-center p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl gap-0.5">
                 <button
                   type="button"
@@ -385,6 +426,18 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                 >
                   <Columns2 className="w-3.5 h-3.5" />
                   เปรียบเทียบ 2 ใบ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('history')}
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                    previewMode === 'history'
+                      ? 'bg-gradient-to-r from-slate-950 to-slate-800 dark:from-[#162652] dark:to-[#1e336b] text-amber-300 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  ประวัติที่บันทึก ({quoteSessions.length})
                 </button>
               </div>
 
@@ -454,21 +507,31 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               activeVariant === 'summary' ? summaryLineShareUrl : lineShareUrl;
             return (
               <>
-              {/* Quick Jump to Any Step + Design Quick Tool */}
+              {/* Quick Jump to Any Step + Design & LINE Optimization Controls */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <Edit3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    แก้ไขข้อมูลรายขั้นตอน หรือดีไซน์ใบเสนอราคาได้ทันที
+                    แก้ไขข้อมูลรายขั้นตอน หรือปรับขนาดสำหรับส่ง LINE ได้ทันที
                   </div>
-                  <button
-                    type="button"
-                    onClick={onOpenDesignSettings}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 border border-transparent dark:border-amber-400/40 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Palette className="w-3.5 h-3.5" />
-                    ปรับแต่งสี / โลโก้ / ฟอนต์
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMobilePreviewOpen(true)}
+                      className="min-h-[40px] px-3.5 py-1.5 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl inline-flex items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      ดูตัวอย่างบนมือถือ (LINE Preview)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenDesignSettings}
+                      className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 border border-transparent dark:border-amber-400/40 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Palette className="w-3.5 h-3.5" />
+                      ปรับแต่งสี / โลโก้ / ฟอนต์
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -483,11 +546,99 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     </button>
                   ))}
                 </div>
+
+                {/* LINE Optimization Controls: Detail Mode, Auto Font Size, Auto Page Split */}
+                {activeVariant === 'full' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 pt-2">
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        ระดับรายละเอียด (Detail Mode)
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { value: 'compact' as const, label: 'กระชับ' },
+                          { value: 'standard' as const, label: 'มาตรฐาน' },
+                          { value: 'full' as const, label: 'ทั้งหมด' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => onChangeDetailMode(opt.value)}
+                            className={`min-h-[36px] px-2 py-1 text-xs font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                              detailMode === opt.value
+                                ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        ขนาดตัวอักษรมือถือ (Font Size)
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { value: 'auto' as const, label: 'Auto' },
+                          { value: 'medium' as const, label: 'กลาง' },
+                          { value: 'large' as const, label: 'ใหญ่' },
+                          { value: 'xlarge' as const, label: 'ใหญ่มาก' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => onChangeFontSizeMode(opt.value)}
+                            className={`min-h-[36px] px-1.5 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                              fontSizeMode === opt.value
+                                ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        การจัดหน้าอัตโนมัติ (Auto Layout)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onChangeAutoSplitPages(true)}
+                          className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                            autoSplitPages
+                              ? 'bg-emerald-700 text-white border-emerald-500 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          แบ่งหน้าพอดีจอมือถือ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeAutoSplitPages(false)}
+                          className={`min-h-[36px] px-2 py-1 text-[11px] font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-all ${
+                            !autoSplitPages
+                              ? 'bg-slate-950 dark:bg-[#162652] text-amber-300 border-amber-400/70 shadow-xs'
+                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          ภาพเดียวยาว
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* 2-Mode LINE Share & Export Cards */}
+              {/* 2-Mode LINE Share, Online Link & Export Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                {/* Mode 1: LINE Text */}
+                {/* Mode 1: LINE Text + Online Link */}
                 <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -496,14 +647,54 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                       </span>
                       <div>
                         <div className="text-xs font-bold text-slate-950 dark:text-white">
-                          โหมดที่ 1: ส่งเป็นข้อความทาง LINE
+                          โหมดที่ 1: ส่งเป็นข้อความทาง LINE + ลิงก์ออนไลน์
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">
                           {activeVariant === 'summary'
                             ? 'ข้อความเฉพาะรุ่นรถ ราคา ส่วนลด และรายการของแถมเบื้องต้น'
-                            : 'แบ่งหมวดราคา ดาวน์ ค่างวด และสิทธิประโยชน์อ่านง่าย'}
+                            : 'ปรับเนื้อหาตามระดับรายละเอียดที่เลือก พร้อมลิงก์ดูบนเว็บ'}
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Online Link Toggle & Quick Generator */}
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-emerald-200/80 dark:border-emerald-800/50 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeOnlineLinkInShare}
+                        onChange={(e) => onToggleIncludeOnlineLink(e.target.checked)}
+                        className="w-4 h-4 accent-[#06C755] rounded"
+                      />
+                      <span>แนบลิงก์ใบเสนอราคาออนไลน์ในแชท</span>
+                    </label>
+
+                    <div className="flex items-center gap-1.5">
+                      {onlineShareUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => onCopyOnlineLink(onlineShareUrl)}
+                          className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          คัดลอกลิงก์
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isCreatingOnlineLink}
+                          onClick={() => void onCreateOnlineLink(activeVariant)}
+                          className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-lg inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          {isCreatingOnlineLink ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Link2 className="w-3 h-3" />
+                          )}
+                          สร้างลิงก์ออนไลน์
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -515,7 +706,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                       className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-gradient-to-r from-[#06C755] to-[#049e42] hover:from-[#07d65c] hover:to-[#05b84d] text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm transition-all"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      ส่งเข้า LINE ทันที
+                      ส่งข้อความเข้า LINE
                     </a>
                     <button
                       type="button"
@@ -543,7 +734,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   </div>
                 </div>
 
-                {/* Mode 2: Gallery Image Save, LINE Share, PDF & Print */}
+                {/* Mode 2: Gallery Image Save (PNG/JPG), LINE Share, PDF & Print */}
                 <div className="p-4 rounded-xl bg-amber-50/50 dark:bg-slate-900/80 border border-amber-200 dark:border-slate-700 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -552,10 +743,10 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                       </span>
                       <div>
                         <div className="text-xs font-bold text-slate-950 dark:text-white">
-                          โหมดที่ 2: บันทึกรูปลงแกลเลอรี / แชร์ / พิมพ์
+                          โหมดที่ 2: บันทึกรูป PNG / PDF ส่งเข้า LINE
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                          รองรับ iPhone Photos, Android Gallery, AirPrint และ PDF
+                          ภาพแนวตั้ง 1080px อ่านชัดบน iPhone &amp; Android พร้อม PDF
                         </div>
                       </div>
                     </div>
@@ -583,6 +774,16 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <button
                       type="button"
                       disabled={isExporting}
+                      onClick={() => onShareImage(activeVariant)}
+                      className="min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" />
+                      <span>ส่งรูปเข้า LINE</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isExporting}
                       onClick={() => onExportImage(imageFormat, activeVariant)}
                       className="btn-gold-copper min-h-[46px] px-3.5 py-2.5 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
@@ -592,16 +793,6 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                           ? 'กำลังสร้างรูป...'
                           : `บันทึกรูป (${imageFormat.toUpperCase()})`}
                       </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isExporting}
-                      onClick={() => onShareImage(activeVariant)}
-                      className="min-h-[46px] px-3.5 py-2.5 text-xs font-bold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
-                    >
-                      <Share2 className="w-4 h-4 shrink-0" />
-                      <span>แชร์ส่ง LINE</span>
                     </button>
 
                     <button
@@ -626,7 +817,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      ตั้งชื่อไฟล์ตามรุ่นรถให้อัตโนมัติ
+                      ฟอนต์ {settings.quotationDesign?.fontFamily || 'Noto Sans Thai'} · แบ่งหน้าอัตโนมัติ
                     </span>
                     <button
                       type="button"
@@ -661,18 +852,47 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   </pre>
                 </div>
               )}
+
+              <MobileQuotationPreviewModal
+                isOpen={mobilePreviewOpen}
+                onClose={() => setMobilePreviewOpen(false)}
+                settings={settings}
+                state={session.state}
+                calc={calc}
+                variant={activeVariant}
+                detailMode={detailMode}
+                fontSizeMode={fontSizeMode}
+                autoSplitPages={autoSplitPages}
+                imageFormat={imageFormat}
+                lineText={activeLineText}
+                onlineShareUrl={onlineShareUrl}
+                isCreatingLink={isCreatingOnlineLink}
+                isExporting={isExporting}
+                onChangeDetailMode={onChangeDetailMode}
+                onChangeFontSizeMode={onChangeFontSizeMode}
+                onChangeAutoSplitPages={onChangeAutoSplitPages}
+                onCreateOnlineLink={() => void onCreateOnlineLink(activeVariant)}
+                onCopyOnlineLink={() => {
+                  if (onlineShareUrl) onCopyOnlineLink(onlineShareUrl);
+                }}
+                onShareToLine={() => onShareImage(activeVariant)}
+                onExportImage={(fmt) => onExportImage(fmt, activeVariant)}
+                onExportPdf={() => onExportPdf(activeVariant)}
+              />
             </>
             );
           })()}
         </div>
       </div>
 
-      {/* Main Preview Content: Full Quotation Sheet OR Preliminary Summary OR Side-by-Side Comparison */}
+      {/* Main Preview Content: Full Quotation Sheet OR Preliminary Summary OR History OR Side-by-Side Comparison */}
       {previewMode === 'single' ? (
         <QuotationSheet
           settings={settings}
           state={session.state}
           calc={calc}
+          detailMode={detailMode}
+          fontSizeMode={fontSizeMode}
         />
       ) : previewMode === 'summary' ? (
         <BenefitsSummarySheet
@@ -680,6 +900,137 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
           state={session.state}
           calc={calc}
         />
+      ) : previewMode === 'history' ? (
+        <div className="max-w-[960px] mx-auto space-y-4">
+          <div className="card-premium rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
+                ประวัติใบเสนอราคาที่บันทึกไว้ทั้งหมด ({sortedSessions.length} รายการ)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                กดเปิดดูเพื่อส่งเข้า LINE หรือแก้ไขอัปเดตเงื่อนไขจากใบเดิมได้ทันที
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCreateNewQuote}
+              className="btn-gold-copper min-h-[42px] px-4 py-2 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FilePlus2 className="w-4 h-4" />
+              สร้างใบเสนอราคาใหม่
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {sortedSessions.map((item) => {
+              const itemCalc = calculateQuote(settings, item.state);
+              const isCurrent = item.id === session.id;
+              const updatedLabel = item.updatedAt
+                ? new Date(item.updatedAt).toLocaleString('th-TH', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })
+                : 'ไม่ระบุเวลา';
+
+              return (
+                <div
+                  key={item.id}
+                  className={`card-premium rounded-2xl p-4 space-y-3 border transition-all ${
+                    isCurrent
+                      ? 'border-amber-400 ring-1 ring-amber-400/50'
+                      : 'border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>{updatedLabel}</span>
+                        {isCurrent && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-bold text-amber-700 dark:text-amber-300">
+                              กำลังเปิดอยู่
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="text-sm font-extrabold text-slate-950 dark:text-white mt-1 truncate">
+                        {itemCalc.trim.modelName} · {itemCalc.trim.trimName}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                        {item.state.customerName.trim()
+                          ? `ลูกค้า: คุณ${item.state.customerName.trim()}`
+                          : 'ไม่ระบุชื่อลูกค้า'}
+                        {item.state.customerPhone.trim()
+                          ? ` · ${item.state.customerPhone.trim()}`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-100 dark:border-slate-800">
+                    <div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        ราคารถสุทธิ
+                      </div>
+                      <div className="text-xs sm:text-sm font-extrabold tabular-nums text-slate-900 dark:text-white mt-0.5">
+                        {formatTHB(itemCalc.netCarPrice)} ฿
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {itemCalc.isCashPurchase ? 'การชำระ' : 'ค่างวด/เดือน'}
+                      </div>
+                      <div className="text-xs sm:text-sm font-extrabold tabular-nums text-amber-700 dark:text-amber-300 mt-0.5">
+                        {itemCalc.isCashPurchase
+                          ? 'ซื้อสด'
+                          : `${formatTHB(itemCalc.monthlyInstallment)} ฿`}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        วันรับรถสุทธิ
+                      </div>
+                      <div className="text-xs sm:text-sm font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
+                        {formatTHB(itemCalc.totalDeliveryCashDue)} ฿
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectQuoteSession(item.id)}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-extrabold btn-gold-copper rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      เปิดดู / ส่ง LINE
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEditQuoteSession(item.id, 1)}
+                      className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      แก้ไข
+                    </button>
+                    {quoteSessions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteQuoteSession(item.id)}
+                        className="min-h-[40px] min-w-[40px] px-2.5 py-1.5 text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 rounded-xl inline-flex items-center justify-center cursor-pointer"
+                        aria-label="ลบใบเสนอราคา"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : (
         <div className="max-w-[960px] mx-auto space-y-5">
           {quoteSessions.length < 2 && (
