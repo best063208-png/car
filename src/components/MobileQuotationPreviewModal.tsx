@@ -473,10 +473,11 @@ export const MobileQuotationPreviewModal: React.FC<
             type="button"
             disabled={isExporting || isRendering}
             onClick={onShareToLine}
+            title="ส่งเฉพาะรูปภาพเข้า LINE (ไม่มีข้อความ)"
             className="min-h-[46px] px-3 py-2 text-xs sm:text-sm font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
           >
             <Share2 className="w-4 h-4 shrink-0" />
-            <span>ส่งเข้า LINE</span>
+            <span>ส่งเฉพาะรูป LINE</span>
           </button>
 
           <button

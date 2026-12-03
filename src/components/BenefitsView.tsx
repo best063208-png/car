@@ -211,10 +211,11 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
                 type="button"
                 disabled={isExporting}
                 onClick={onShareSummaryImage}
+                title="ส่งเฉพาะรูปภาพเข้า LINE (ไม่มีข้อความ)"
                 className="min-h-[44px] px-4 py-2 text-xs font-bold bg-[#06C755] hover:bg-[#05b24c] disabled:opacity-60 text-white rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-4 h-4 shrink-0" />
-                <span>{isExporting ? 'กำลังสร้างรูป...' : 'แชร์รูปเข้า LINE'}</span>
+                <span>{isExporting ? 'กำลังสร้างรูป...' : 'ส่งเฉพาะรูป LINE'}</span>
               </button>
             )}
             {onExportSummaryImage && (

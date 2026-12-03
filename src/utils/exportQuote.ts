@@ -308,7 +308,7 @@ export async function shareImageDataUrl(
     nav.canShare({ files: [file] })
   ) {
     try {
-      await nav.share({ title, files: [file] });
+      await nav.share({ files: [file] });
       return 'shared';
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') throw err;
@@ -513,7 +513,7 @@ export async function shareImageDataUrls(
 
     if (nav.canShare({ files })) {
       try {
-        await nav.share({ title, files });
+        await nav.share(shareText ? { title, files } : { files });
         return 'shared';
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') throw err;

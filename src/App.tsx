@@ -822,35 +822,10 @@ export default function App() {
     const titlePrefix =
       variant === 'summary' ? 'สรุปราคา & ของแถม' : 'ใบเสนอราคา';
     try {
-      let shareTextToSend =
-        variant === 'summary' ? summaryLineShareText : lineShareText;
-
-      if (includeOnlineLinkInShare) {
-        const shareKey = `${activeSession.id}:${variant}`;
-        const existingUrl = sharedQuoteLinks[shareKey]?.url;
-        const ensuredUrl =
-          existingUrl || (await handleCreateOnlineLink(variant, true));
-        if (ensuredUrl) {
-          shareTextToSend =
-            variant === 'summary'
-              ? buildBenefitsSummaryLineText(
-                  settings,
-                  activeSession.state,
-                  calc,
-                  ensuredUrl
-                )
-              : buildLineShareText(settings, activeSession.state, calc, {
-                  detailMode: quotationDetailMode,
-                  onlineLink: ensuredUrl,
-                });
-        }
-      }
-
       const pages = await renderQuoteCanvasPagesByVariant(variant, 'png');
       const result = await shareImageDataUrls(
         pages,
-        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`,
-        shareTextToSend
+        `${titlePrefix} ${calc.trim.modelName} ${calc.trim.trimName}`
       );
 
       if (result === 'permission_denied') {
@@ -860,24 +835,17 @@ export default function App() {
           permissionDenied: true,
         });
         showToast('สิทธิ์เข้าถึงรูปภาพ/การแชร์ถูกจำกัด กรุณากดค้างที่รูปเพื่อบันทึก');
-      } else if (result === 'shared_with_text') {
+      } else if (result === 'shared') {
         showToast(
           pages.length > 1
-            ? `เปิดแชร์ภาพ (${pages.length} หน้า) พร้อมข้อความเข้า LINE แล้ว`
-            : 'เปิดหน้าต่างแชร์รูปภาพพร้อมข้อความเข้า LINE เรียบร้อยแล้ว'
+            ? `เปิดหน้าต่างส่งรูปภาพ (${pages.length} หน้า — เฉพาะรูปภาพ) เข้า LINE แล้ว`
+            : 'เปิดหน้าต่างส่งรูปภาพเข้า LINE แล้ว (เฉพาะรูปภาพ)'
         );
-      } else if (result === 'shared') {
-        try {
-          await navigator.clipboard.writeText(shareTextToSend);
-          showToast('แชร์รูปภาพแล้ว และคัดลอกข้อความแนบ LINE ให้เรียบร้อย');
-        } catch {
-          showToast('เปิดหน้าต่างแชร์รูปภาพเข้า LINE เรียบร้อยแล้ว');
-        }
       } else {
         showToast(
           pages.length > 1
-            ? `บันทึกรูปภาพ ${pages.length} หน้าแล้ว สามารถเลือกส่งเข้า LINE ได้ทันที`
-            : `บันทึกรูปภาพ${titlePrefix}แล้ว สามารถส่งต่อเข้า LINE ได้ทันที`
+            ? `บันทึกรูปภาพ ${pages.length} หน้า (เฉพาะรูปภาพ) แล้ว สามารถส่งเข้า LINE ได้ทันที`
+            : `บันทึกรูปภาพ${titlePrefix} (เฉพาะรูปภาพ) แล้ว สามารถส่งเข้า LINE ได้ทันที`
         );
       }
     } catch (err) {
