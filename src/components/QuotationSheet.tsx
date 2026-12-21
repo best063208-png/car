@@ -553,15 +553,21 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
             </div>
             <div>
               <div className="opacity-80" style={{ fontSize: `${fsXs}px` }}>
-                ยอดชำระวันรับรถสุทธิ
+                {calc.customerRefundAmount > 0
+                  ? 'ยอดคืนเงินลูกค้าสุทธิ'
+                  : 'ยอดชำระวันรับรถสุทธิ'}
               </div>
               <div
                 className="font-extrabold tabular-nums mt-1"
                 style={{ fontSize: `${fsHero}px`, color: heroHighlightPositive }}
               >
-                {formatTHB(calc.totalDeliveryCashDue)}{' '}
+                {formatTHB(
+                  calc.customerRefundAmount > 0
+                    ? calc.customerRefundAmount
+                    : calc.totalDeliveryCashDue
+                )}{' '}
                 <span className="font-normal opacity-80" style={{ fontSize: `${fsXs}px` }}>
-                  บาท
+                  {calc.customerRefundAmount > 0 ? 'บาท (คืนลูกค้า)' : 'บาท'}
                 </span>
               </div>
             </div>
@@ -741,6 +747,16 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                     {formatTHB(calc.netDownPayment)} บาท
                   </dd>
                 </div>
+                {calc.excessSubsidy > 0 && (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="min-w-0 flex-1 text-emerald-700 font-medium">
+                      ซับดาวน์ส่วนเกิน (คืนลูกค้า)
+                    </dt>
+                    <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-semibold text-emerald-700">
+                      {formatTHB(calc.excessSubsidy)} บาท
+                    </dd>
+                  </div>
+                )}
                 <div
                   className="flex items-baseline justify-between gap-3 pt-2 border-t"
                   style={{ borderColor: subtleDividerColor }}
@@ -875,6 +891,16 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
                       {formatTHB(calc.netDownPayment)} บาท
                     </dd>
                   </div>
+                  {calc.excessSubsidy > 0 && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="min-w-0 flex-1 text-emerald-700 font-medium">
+                        หักซับดาวน์ส่วนเกิน (คืนลูกค้า)
+                      </dt>
+                      <dd className="shrink-0 whitespace-nowrap text-right tabular-nums font-semibold text-emerald-700">
+                        -{formatTHB(calc.excessSubsidy)} บาท
+                      </dd>
+                    </div>
+                  )}
                   {calc.downPaymentSubsidy > 0 && activeDetailMode !== 'compact' && (
                     <div className="flex items-baseline justify-between gap-3">
                       <dt className="min-w-0 flex-1" style={{ color: mutedBodyColor }}>ค่า VAT 7% (กรณีซับดาวน์)</dt>
@@ -967,14 +993,31 @@ export const QuotationSheet: React.FC<QuotationSheetProps> = ({
             className="mt-6 pt-3 border-t flex items-baseline justify-between gap-3"
             style={{ borderColor: subtleDividerColor }}
           >
-            <span className="font-bold min-w-0 flex-1" style={{ fontSize: `${baseFs}px` }}>
-              ยอดชำระวันรับรถสุทธิ
+            <span
+              className={`font-bold min-w-0 flex-1 ${
+                calc.customerRefundAmount > 0 ? 'text-emerald-700' : ''
+              }`}
+              style={{ fontSize: `${baseFs}px` }}
+            >
+              {calc.customerRefundAmount > 0
+                ? 'ยอดคืนเงินลูกค้าสุทธิ'
+                : 'ยอดชำระวันรับรถสุทธิ'}
             </span>
             <span
-              className="font-extrabold tabular-nums shrink-0 whitespace-nowrap text-right"
-              style={{ fontSize: `${fsLg}px`, color: design.sectionTitleColor }}
+              className={`font-extrabold tabular-nums shrink-0 whitespace-nowrap text-right ${
+                calc.customerRefundAmount > 0 ? 'text-emerald-700' : ''
+              }`}
+              style={{
+                fontSize: `${fsLg}px`,
+                color: calc.customerRefundAmount > 0 ? undefined : design.sectionTitleColor,
+              }}
             >
-              {formatTHB(calc.totalDeliveryCashDue)} บาท
+              {formatTHB(
+                calc.customerRefundAmount > 0
+                  ? calc.customerRefundAmount
+                  : calc.totalDeliveryCashDue
+              )}{' '}
+              {calc.customerRefundAmount > 0 ? 'บาท (คืนลูกค้า)' : 'บาท'}
             </span>
           </div>
         </div>

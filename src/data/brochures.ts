@@ -169,21 +169,28 @@ export function buildSalesBrochureMessage(params: {
     ? 'ราคาหลังหักส่วนลด'
     : 'ราคาสุทธิ';
 
+  const deliverySummaryLine =
+    calc.customerRefundAmount > 0
+      ? `• ยอดคืนเงินลูกค้าสุทธิ: ${formatTHB(calc.customerRefundAmount)} บาท`
+      : `• รวมจ่ายวันรับรถสุทธิ: ${formatTHB(calc.totalDeliveryCashDue)} บาท`;
+
   const priceBlock = calc.isCashPurchase
     ? `• ราคาสุทธิ (ซื้อเงินสด): ${formatTHB(calc.netCarPrice)} บาท\n• ยอดชำระวันรับรถสุทธิ: ${formatTHB(
         calc.totalDeliveryCashDue
       )} บาท`
     : `• ${netPriceLabel}: ${formatTHB(calc.netCarPrice)} บาท\n• เงินดาวน์ (${calc.downPercentActual.toFixed(
         0
-      )}%): ${formatTHB(calc.downPaymentGross)} บาท\n• ยอดจัดไฟแนนซ์: ${formatTHB(
+      )}%): ${formatTHB(calc.downPaymentGross)} บาท${
+        calc.excessSubsidy > 0
+          ? `\n• ซับดาวน์ส่วนเกิน (คืนลูกค้า): ${formatTHB(calc.excessSubsidy)} บาท`
+          : ''
+      }\n• ยอดจัดไฟแนนซ์: ${formatTHB(
         calc.financeAmount
       )} บาท\n• อัตราดอกเบี้ย: ${calc.effectiveInterestRate.toFixed(
         2
       )}% / ปี\n• ผ่อนชำระ: ${calc.tenorMonths} งวด — งวดละ ${formatTHB(
         calc.monthlyInstallment
-      )} บาท/เดือน\n• รวมจ่ายวันรับรถสุทธิ: ${formatTHB(
-        calc.totalDeliveryCashDue
-      )} บาท`;
+      )} บาท/เดือน\n${deliverySummaryLine}`;
 
   let body = '';
   if (templateId === 'intro_promo') {

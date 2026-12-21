@@ -944,10 +944,20 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    รวมจ่ายวันรับรถ
+                    {calc.customerRefundAmount > 0
+                      ? 'ยอดคืนเงินลูกค้าสุทธิ'
+                      : 'รวมจ่ายวันรับรถ'}
                   </div>
-                  <div className="text-sm sm:text-base font-extrabold font-mono-num text-slate-950 dark:text-white mt-0.5">
-                    {formatTHB(calc.totalDeliveryCashDue)} ฿
+                  <div
+                    className={`text-sm sm:text-base font-extrabold font-mono-num mt-0.5 ${
+                      calc.customerRefundAmount > 0
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-950 dark:text-white'
+                    }`}
+                  >
+                    {calc.customerRefundAmount > 0
+                      ? `คืน ${formatTHB(calc.customerRefundAmount)} ฿`
+                      : `${formatTHB(calc.totalDeliveryCashDue)} ฿`}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-gradient-to-br from-[#070d1f] to-[#162652] text-white border border-amber-400/50">

@@ -8,6 +8,7 @@ import {
   FileText,
   Gift,
   Image as ImageIcon,
+  LayoutDashboard,
   Menu,
   Palette,
   Plus,
@@ -15,10 +16,13 @@ import {
   Send,
   Settings as SettingsIcon,
   Smartphone,
+  Users,
   X,
 } from 'lucide-react';
 import { BenefitsView } from './components/BenefitsView';
 import { BrochureShareView } from './components/BrochureShareView';
+import { CustomerCrmView } from './components/CustomerCrmView';
+import { DashboardView } from './components/DashboardView';
 import { FinanceSubmissionView } from './components/FinanceSubmissionView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaymentComparisonPanel } from './components/PaymentComparisonPanel';
@@ -41,6 +45,7 @@ import {
 } from './data/defaultCatalog';
 import {
   BenefitCategories,
+  CustomerRecord,
   DealerSettings,
   FinanceAttachment,
   PaymentComparisonPlanInput,
@@ -48,6 +53,7 @@ import {
   QuotationFontSizeMode,
   QuoteSession,
   QuoteState,
+  QuoteStatus,
   SavedSpecialInterestPreset,
   SpecialInterestDefaultConfig,
   VehicleTrim,
@@ -78,9 +84,11 @@ import {
 } from './utils/uploadService';
 
 type AppView =
+  | 'dashboard'
   | 'calculator'
   | 'comparison'
   | 'benefits'
+  | 'crm'
   | 'quotation'
   | 'brochure'
   | 'gallery'
@@ -93,6 +101,18 @@ const SETTINGS_SAVED_AT_KEY = 'jin_motor_settings_saved_at_v1';
 const QUOTES_STORAGE_KEY = 'jin_motor_quotes_v1';
 const ACTIVE_QUOTE_STORAGE_KEY = 'jin_motor_active_quote_v1';
 const THEME_STORAGE_KEY = 'jin_motor_theme_v1';
+const CUSTOMERS_STORAGE_KEY = 'jin_motor_customers_v1';
+
+function loadSavedCustomers(): CustomerRecord[] {
+  try {
+    const raw = localStorage.getItem(CUSTOMERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadSavedTimestamp(): string | null {
   try {
@@ -331,7 +351,10 @@ export default function App() {
       return '';
     }
   });
-  const [activeView, setActiveView] = useState<AppView>('calculator');
+  const [customers, setCustomers] = useState<CustomerRecord[]>(() =>
+    loadSavedCustomers()
+  );
+  const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [quotationPreviewTab, setQuotationPreviewTab] =
     useState<QuotationPreviewMode>('single');
   const [quotationDetailMode, setQuotationDetailMode] =
@@ -414,6 +437,14 @@ export default function App() {
       setActiveQuoteId(activeSession.id);
     }
   }, [activeSession, activeQuoteId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [customers]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -598,6 +629,75 @@ export default function App() {
     setActiveQuoteId(newSession.id);
     setActiveView('calculator');
     showToast('สร้างใบเสนอราคาใหม่เรียบร้อยแล้ว');
+  };
+
+  const handleUpdateQuoteStatus = (sessionId: string, status: QuoteStatus) => {
+    const now = new Date().toISOString();
+    setQuoteSessions((prevList) =>
+      prevList.map((item) =>
+        item.id === sessionId ? { ...item, status, updatedAt: now } : item
+      )
+    );
+    showToast('อัปเดตสถานะใบเสนอราคาแล้ว');
+  };
+
+  const handleDuplicateQuoteSession = (sessionId: string) => {
+    const source = quoteSessions.find((q) => q.id === sessionId);
+    if (!source) return;
+    const now = new Date().toISOString();
+    const cloned: QuoteSession = {
+      ...source,
+      id: `quote-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: now,
+      updatedAt: now,
+      currentStep: 1,
+      hasVisitedPreview: false,
+      status: 'new',
+      state: {
+        ...source.state,
+        customerName: source.state.customerName
+          ? `${source.state.customerName} (ฉบับใหม่)`
+          : '',
+        customDeliveryItems: source.state.customDeliveryItems.map((it, idx) => ({
+          ...it,
+          id: `delivery-${Date.now()}-${idx}`,
+        })),
+      },
+    };
+    setQuoteSessions((prev) => [cloned, ...prev]);
+    setActiveQuoteId(cloned.id);
+    setActiveView('calculator');
+    showToast('คัดลอกสร้างใบเสนอราคาฉบับใหม่เรียบร้อยแล้ว');
+  };
+
+  const handleCreateQuoteForCustomer = (customer: CustomerRecord) => {
+    const fresh = createQuoteSession(settings);
+    const matchedTrim = customer.interestedTrimId
+      ? settings.trims.find((t) => t.id === customer.interestedTrimId)
+      : settings.trims[0];
+    const nextSession: QuoteSession = {
+      ...fresh,
+      status: customer.status === 'new' ? 'new' : customer.status,
+      contactChannel: customer.contactChannel,
+      nextFollowUpDate: customer.nextFollowUpDate,
+      followUpNote: customer.note,
+      customerId: customer.id,
+      state: {
+        ...fresh.state,
+        selectedTrimId: matchedTrim?.id || fresh.state.selectedTrimId,
+        vehicleDiscount:
+          matchedTrim?.defaultVehicleDiscount ?? fresh.state.vehicleDiscount,
+        downPaymentSubsidy:
+          matchedTrim?.defaultDownSubsidy ?? fresh.state.downPaymentSubsidy,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        quoteNote: customer.note || fresh.state.quoteNote,
+      },
+    };
+    setQuoteSessions((prev) => [nextSession, ...prev]);
+    setActiveQuoteId(nextSession.id);
+    setActiveView('calculator');
+    showToast(`สร้างใบเสนอราคาสำหรับ คุณ${customer.name} แล้ว`);
   };
 
   const handleDuplicateActiveQuote = () => {
@@ -1320,50 +1420,64 @@ export default function App() {
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     {
-      id: 'calculator',
+      id: 'dashboard',
       stepNum: 1,
-      label: 'กรอกข้อมูลลูกค้า 5 ขั้นตอน',
-      description: 'เริ่มต้นสร้างข้อมูลลูกค้าและรายละเอียดการซื้อ',
+      label: 'แดชบอร์ดภาพรวม',
+      description: 'สรุปใบเสนอราคา ลูกค้าติดตาม และรุ่นยอดนิยม',
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'calculator',
+      stepNum: 2,
+      label: 'คำนวณราคา 5 ขั้นตอน',
+      description: 'เลือกรุ่น ส่วนลด เงินดาวน์ และดอกเบี้ย',
       icon: ClipboardList,
     },
     {
       id: 'comparison',
-      stepNum: 2,
-      label: 'เปรียบเทียบค่างวด',
-      description: 'เปรียบเทียบหลายยอดดาวน์ หลายระยะเวลาผ่อน',
+      stepNum: 3,
+      label: 'เปรียบเทียบแผนผ่อน',
+      description: 'เทียบดาวน์ 10–25% และ 48–84 งวด',
       icon: Scale,
     },
     {
       id: 'benefits',
-      stepNum: 3,
-      label: 'สิทธิประโยชน์และโปรโมชั่น',
-      description: 'แสดงส่วนลด ของแถม และแคมเปญ',
+      stepNum: 4,
+      label: 'โปรโมชั่นและของแถม',
+      description: 'ประกันภัย โฮมชาร์จเจอร์ และแคมเปญ',
       icon: Gift,
     },
     {
+      id: 'crm',
+      stepNum: 5,
+      label: 'ลูกค้า CRM',
+      description: 'ข้อมูลติดต่อ สถานะการขาย และประวัติลูกค้า',
+      icon: Users,
+    },
+    {
       id: 'quotation',
-      stepNum: 4,
-      label: 'ใบเสนอราคา',
-      description: 'สร้างและจัดทำใบเสนอราคาให้ลูกค้า',
+      stepNum: 6,
+      label: 'ใบเสนอราคา & ประวัติ',
+      description: 'สร้าง PNG/PDF ส่ง LINE และค้นหาประวัติ',
       icon: FileText,
     },
     {
       id: 'brochure',
-      stepNum: 5,
+      stepNum: 7,
       label: 'ส่งใบโบรชัวร์',
       description: 'เลือกรุ่นรถและส่งเอกสารรายละเอียดรถ',
       icon: BookOpen,
     },
     {
       id: 'gallery',
-      stepNum: 6,
+      stepNum: 8,
       label: 'สีรถและภาพประกอบ',
       description: 'เลือกสีภายนอก ภายใน ภาพมุมหน้าและด้านข้าง',
       icon: Palette,
     },
     {
       id: 'finance',
-      stepNum: 7,
+      stepNum: 9,
       label: 'ส่งงานไฟแนนซ์',
       description: 'จัดเตรียมเอกสารและส่งข้อมูลให้ฝ่ายไฟแนนซ์',
       icon: Send,
@@ -1372,8 +1486,8 @@ export default function App() {
 
   const settingsNavItem = {
     id: 'settings' as AppView,
-    label: 'ตั้งค่า',
-    description: 'จัดการข้อมูลระบบและการตั้งค่าต่าง ๆ',
+    label: 'ตั้งค่า & สิทธิ์พนักงาน',
+    description: 'รุ่นรถ ราคา ดอกเบี้ย โปรโมชั่น และทีมขาย',
     icon: SettingsIcon,
   };
 
@@ -1397,10 +1511,10 @@ export default function App() {
     shortLabel: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'calculator', shortLabel: 'กรอกข้อมูล', icon: ClipboardList },
-    { id: 'comparison', shortLabel: 'เทียบค่างวด', icon: Scale },
+    { id: 'dashboard', shortLabel: 'ภาพรวม', icon: LayoutDashboard },
+    { id: 'calculator', shortLabel: 'คำนวณ', icon: ClipboardList },
+    { id: 'crm', shortLabel: 'ลูกค้า', icon: Users },
     { id: 'quotation', shortLabel: 'ใบเสนอราคา', icon: FileText },
-    { id: 'finance', shortLabel: 'ส่งไฟแนนซ์', icon: Send },
   ];
 
   if (sharedQuoteId) {
@@ -1633,9 +1747,11 @@ export default function App() {
             onClick={() => setMobileMenuOpen(true)}
             className={`liquid-swell-nav-item h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 cursor-pointer ${
               mobileMenuOpen ||
+              activeView === 'comparison' ||
               activeView === 'benefits' ||
               activeView === 'brochure' ||
               activeView === 'gallery' ||
+              activeView === 'finance' ||
               activeView === 'settings'
                 ? 'liquid-swell-nav-active text-amber-300 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -1734,6 +1850,42 @@ export default function App() {
         {/* Main Content Viewport */}
         <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-4 pb-24 md:py-8">
           <div key={activeView} className="liquid-swell-view space-y-5 sm:space-y-6">
+        {activeView === 'dashboard' && (
+          <DashboardView
+            settings={settings}
+            quoteSessions={quoteSessions}
+            customers={customers}
+            onCreateNewQuote={handleCreateNewQuote}
+            onOpenQuote={(sessionId) => {
+              setActiveQuoteId(sessionId);
+              setQuotationPreviewTab('single');
+              setActiveView('quotation');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onUpdateQuoteStatus={handleUpdateQuoteStatus}
+            onDeleteQuote={handleDeleteQuoteSession}
+            onNavigate={(view) => {
+              handleNavClick(view);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+        {activeView === 'crm' && (
+          <CustomerCrmView
+            settings={settings}
+            customers={customers}
+            quoteSessions={quoteSessions}
+            onSaveCustomers={setCustomers}
+            onCreateQuoteForCustomer={handleCreateQuoteForCustomer}
+            onOpenQuote={(sessionId) => {
+              setActiveQuoteId(sessionId);
+              setQuotationPreviewTab('single');
+              setActiveView('quotation');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNotify={showToast}
+          />
+        )}
         {activeView === 'calculator' && (
           <StepWizard
             settings={settings}
@@ -1839,6 +1991,8 @@ export default function App() {
             onEditQuoteSession={handleEditQuoteSession}
             onCreateNewQuote={handleCreateNewQuote}
             onDuplicateActiveQuote={handleDuplicateActiveQuote}
+            onDuplicateQuoteSession={handleDuplicateQuoteSession}
+            onUpdateQuoteStatus={handleUpdateQuoteStatus}
             onToggleAnonymousMode={() => {
               const nextVal = !activeSession.state.anonymousMode;
               updateActiveQuoteState((prev) => ({

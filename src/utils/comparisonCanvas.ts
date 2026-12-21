@@ -830,11 +830,20 @@ export async function buildTwoQuoteComparisonCanvasImage(
       highlight: 'plain',
     },
     {
-      label: 'ยอดชำระวันรับรถสุทธิ',
-      aVal: `${formatTHB(calcA.totalDeliveryCashDue)} ฿`,
-      bVal: `${formatTHB(calcB.totalDeliveryCashDue)} ฿`,
-      diffText: diffFmt(calcA.totalDeliveryCashDue, calcB.totalDeliveryCashDue).text,
-      diffColor: diffFmt(calcA.totalDeliveryCashDue, calcB.totalDeliveryCashDue).color,
+      label:
+        calcA.customerRefundAmount > 0 || calcB.customerRefundAmount > 0
+          ? 'วันรับรถ / คืนเงินลูกค้า'
+          : 'ยอดชำระวันรับรถสุทธิ',
+      aVal:
+        calcA.customerRefundAmount > 0
+          ? `คืน ${formatTHB(calcA.customerRefundAmount)} ฿`
+          : `${formatTHB(calcA.totalDeliveryCashDue)} ฿`,
+      bVal:
+        calcB.customerRefundAmount > 0
+          ? `คืน ${formatTHB(calcB.customerRefundAmount)} ฿`
+          : `${formatTHB(calcB.totalDeliveryCashDue)} ฿`,
+      diffText: diffFmt(calcA.rawDeliveryCashDue, calcB.rawDeliveryCashDue).text,
+      diffColor: diffFmt(calcA.rawDeliveryCashDue, calcB.rawDeliveryCashDue).color,
       highlight: 'emerald',
     },
     {
@@ -960,7 +969,11 @@ export async function buildTwoQuoteComparisonCanvasImage(
     ctx.fillStyle = '#94a3b8';
     ctx.font = `600 18px ${fontStack}`;
     ctx.fillText('ค่างวด/เดือน', cItem.x + 22, kpiY + 144);
-    ctx.fillText('วันรับรถสุทธิ', cItem.x + 250, kpiY + 144);
+    ctx.fillText(
+      cItem.calc.customerRefundAmount > 0 ? 'คืนเงินลูกค้า' : 'วันรับรถสุทธิ',
+      cItem.x + 250,
+      kpiY + 144
+    );
 
     ctx.fillStyle = cItem.tagBg;
     ctx.font = `800 26px ${fontStack}`;
@@ -975,7 +988,9 @@ export async function buildTwoQuoteComparisonCanvasImage(
     ctx.fillStyle = '#34d399';
     ctx.font = `800 26px ${fontStack}`;
     ctx.fillText(
-      `${formatTHB(cItem.calc.totalDeliveryCashDue)} ฿`,
+      cItem.calc.customerRefundAmount > 0
+        ? `คืน ${formatTHB(cItem.calc.customerRefundAmount)} ฿`
+        : `${formatTHB(cItem.calc.totalDeliveryCashDue)} ฿`,
       cItem.x + 250,
       kpiY + 178
     );

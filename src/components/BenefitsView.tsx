@@ -536,7 +536,11 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
         {/* Delivery Day Cash Summary (Collapsible) */}
         <CollapsibleSection
           title="สรุปยอดชำระวันรับรถ (รุ่นที่เลือก)"
-          summary={`ยอดชำระวันรับรถสุทธิ ${formatTHB(calc.totalDeliveryCashDue)} บาท`}
+          summary={
+            calc.customerRefundAmount > 0
+              ? `ยอดคืนเงินลูกค้าสุทธิ ${formatTHB(calc.customerRefundAmount)} บาท`
+              : `ยอดชำระวันรับรถสุทธิ ${formatTHB(calc.totalDeliveryCashDue)} บาท`
+          }
           isOpen={showDeliverySummary}
           onToggle={setShowDeliverySummary}
         >
@@ -560,6 +564,14 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
                     {formatTHB(calc.netDownPayment)} บาท
                   </dd>
                 </div>
+                {calc.excessSubsidy > 0 && (
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-medium">
+                    <dt>หักซับดาวน์ส่วนเกิน (คืนลูกค้า)</dt>
+                    <dd className="font-mono-num">
+                      -{formatTHB(calc.excessSubsidy)} บาท
+                    </dd>
+                  </div>
+                )}
                 {calc.downPaymentSubsidy > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-slate-600 dark:text-slate-400">ค่า VAT 7% (กรณีซับดาวน์)</dt>

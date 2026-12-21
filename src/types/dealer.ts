@@ -76,6 +76,9 @@ export interface VehicleTrim {
   rateTable: RateTableType;
   packageTitle: string;
   benefits: BenefitCategories;
+  promoLabel?: string;
+  promoStartDate?: string;
+  promoEndDate?: string;
   active: boolean;
 }
 
@@ -138,6 +141,48 @@ export interface DealerSettings {
   savedSpecialInterestPresets?: SavedSpecialInterestPreset[];
   quotationDesign: QuotationDesignConfig;
   savedDesigns: SavedQuotationTheme[];
+  staffMembers?: StaffMember[];
+}
+
+export type QuoteStatus =
+  | 'new'
+  | 'quoted'
+  | 'follow_up'
+  | 'pending_close'
+  | 'closed_won'
+  | 'lost';
+
+export type ContactChannel =
+  | 'line'
+  | 'phone'
+  | 'walk_in'
+  | 'facebook'
+  | 'referral'
+  | 'other';
+
+export type StaffRole = 'admin' | 'manager' | 'sales';
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  phone: string;
+  lineId: string;
+  role: StaffRole;
+  active: boolean;
+}
+
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  phone: string;
+  contactChannel: ContactChannel;
+  interestedTrimId?: string;
+  interestedModel: string;
+  status: QuoteStatus;
+  nextFollowUpDate?: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CustomDeliveryItem {
@@ -207,6 +252,11 @@ export interface QuoteSession {
   updatedAt: string;
   currentStep: WizardStep;
   hasVisitedPreview: boolean;
+  status?: QuoteStatus;
+  contactChannel?: ContactChannel;
+  nextFollowUpDate?: string;
+  followUpNote?: string;
+  customerId?: string;
   state: QuoteState;
 }
 
@@ -256,7 +306,9 @@ export interface CalculatedQuote {
     amount: number;
   }[];
   customDeliveryTotal: number;
+  rawDeliveryCashDue: number;
   totalDeliveryCashDue: number;
+  customerRefundAmount: number;
 }
 
 export interface BrochureAsset {

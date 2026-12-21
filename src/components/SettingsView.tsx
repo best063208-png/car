@@ -30,15 +30,24 @@ import {
   QuoteState,
   RateTableType,
   SavedQuotationTheme,
+  StaffMember,
+  StaffRole,
   VehicleTrim,
 } from '../types/dealer';
+import { STAFF_ROLE_LIST, STAFF_ROLE_MAP } from '../utils/crmMeta';
 import { calculateQuote } from '../utils/finance';
 import { CollapsibleSection } from './CollapsibleSection';
 import { resetAllDevicePermissionPrompts } from './DevicePermissionModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QuotationSheet } from './QuotationSheet';
 
-export type SettingsTab = 'design' | 'showroom' | 'pricing' | 'rates' | 'benefits';
+export type SettingsTab =
+  | 'design'
+  | 'showroom'
+  | 'pricing'
+  | 'rates'
+  | 'benefits'
+  | 'staff';
 
 interface SettingsViewProps {
   settings: DealerSettings;
@@ -213,6 +222,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }));
     setEditingTrimId(newId);
     onNotify('เพิ่มรุ่นรถใหม่แล้ว สามารถแก้ไขชื่อและราคาได้ทันที');
+  };
+
+  const deleteTrim = (trimId: string) => {
+    if (settings.trims.length <= 1) {
+      onNotify('ต้องเหลือรุ่นรถอย่างน้อย 1 รุ่นในระบบ');
+      return;
+    }
+    const target = settings.trims.find((t) => t.id === trimId);
+    onUpdateSettings((prev) => ({
+      ...prev,
+      trims: prev.trims.filter((t) => t.id !== trimId),
+    }));
+    if (editingTrimId === trimId) {
+      const nextTrim = settings.trims.find((t) => t.id !== trimId);
+      setEditingTrimId(nextTrim?.id || '');
+    }
+    if (target) {
+      onNotify(`ลบรุ่น ${target.modelName} ${target.trimName} แล้ว`);
+    }
+  };
+
+  const addStaffMember = () => {
+    const newStaff: StaffMember = {
+      id: `staff-${Date.now()}`,
+      name: '',
+      phone: '',
+      lineId: '',
+      role: 'sales',
+      active: true,
+    };
+    onUpdateSettings((prev) => ({
+      ...prev,
+      staffMembers: [...(prev.staffMembers || []), newStaff],
+    }));
+  };
+
+  const updateStaffMember = (id: string, patch: Partial<StaffMember>) => {
+    onUpdateSettings((prev) => ({
+      ...prev,
+      staffMembers: (prev.staffMembers || []).map((m) =>
+        m.id === id ? { ...m, ...patch } : m
+      ),
+    }));
+  };
+
+  const deleteStaffMember = (id: string) => {
+    onUpdateSettings((prev) => ({
+      ...prev,
+      staffMembers: (prev.staffMembers || []).filter((m) => m.id !== id),
+    }));
+  };
+
+  const applyStaffAsCurrentSales = (member: StaffMember) => {
+    if (!member.name.trim()) {
+      onNotify('กรุณากรอกชื่อพนักงานก่อนใช้งาน');
+      return;
+    }
+    onUpdateSettings((prev) => ({
+      ...prev,
+      showroom: {
+        ...prev.showroom,
+        salesName: member.name.trim(),
+        salesPhone: member.phone.trim(),
+        lineId: member.lineId.trim() || prev.showroom.lineId,
+      },
+    }));
+    onNotify(`ตั้ง "${member.name.trim()}" เป็นพนักงานขายปัจจุบันแล้ว (กดบันทึกเพื่อยืนยัน)`);
   };
 
   const updateRateCell = (
@@ -411,7 +487,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { id: 'showroom', label: 'ข้อมูลโชว์รูมและเซลส์' },
             { id: 'pricing', label: 'ราคารถและส่วนลด' },
             { id: 'rates', label: 'ตารางอัตราดอกเบี้ย' },
-            { id: 'benefits', label: 'สิทธิประโยชน์และของแถม' },
+            { id: 'benefits', label: 'สิทธิประโยชน์และโปรโมชั่น' },
+            { id: 'staff', label: 'จัดการสิทธิ์พนักงาน' },
           ] as const
         ).map((tab) => (
           <button
@@ -1105,20 +1182,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <th className="py-3 px-4 font-semibold">ส่วนลดตัวรถเริ่มต้น</th>
                   <th className="py-3 px-4 font-semibold">ซับดาวน์เริ่มต้น</th>
                   <th className="py-3 px-4 font-semibold text-center">เปิดขาย</th>
+                  <th className="py-3 px-3 font-semibold text-center">ลบ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {settings.trims.map((trim) => (
                   <tr key={trim.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-4 min-w-[170px]">
-                      <input
-                        type="text"
-                        value={trim.modelName}
-                        onChange={(e) =>
-                          updateTrim(trim.id, { modelName: e.target.value })
-                        }
-                        className="w-full px-2.5 py-1.5 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                      />
+                    <td className="py-2.5 px-4 min-w-[200px]">
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label="เลือกแบรนด์"
+                          value={trim.brand}
+                          onChange={(e) =>
+                            updateTrim(trim.id, {
+                              brand: e.target.value as VehicleTrim['brand'],
+                            })
+                          }
+                          className="px-1.5 py-1.5 text-[11px] font-bold border border-slate-200 dark:border-slate-700 rounded bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="DEEPAL">DEEPAL</option>
+                          <option value="CHANGAN">CHANGAN</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={trim.modelName}
+                          onChange={(e) =>
+                            updateTrim(trim.id, { modelName: e.target.value })
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
                     </td>
                     <td className="py-2.5 px-4 min-w-[140px]">
                       <input
@@ -1197,6 +1290,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }
                         className="w-4 h-4 accent-slate-950 dark:accent-amber-400 cursor-pointer"
                       />
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => deleteTrim(trim.id)}
+                        disabled={settings.trims.length <= 1}
+                        aria-label="ลบรุ่นรถ"
+                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 disabled:opacity-30 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -1553,6 +1657,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </select>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-500/25">
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-900 dark:text-amber-300 mb-1">
+                      ชื่อแคมเปญโปรโมชั่น
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="เช่น โปรฯ Motor Show / ประจำเดือน"
+                      value={selectedBenefitTrim.promoLabel || ''}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          promoLabel: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-amber-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-900 dark:text-amber-300 mb-1">
+                      วันที่เริ่มโปรโมชั่น
+                    </label>
+                    <input
+                      type="date"
+                      value={selectedBenefitTrim.promoStartDate || ''}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          promoStartDate: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-amber-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-900 dark:text-amber-300 mb-1">
+                      วันที่สิ้นสุดโปรโมชั่น
+                    </label>
+                    <input
+                      type="date"
+                      value={selectedBenefitTrim.promoEndDate || ''}
+                      onChange={(e) =>
+                        updateTrim(selectedBenefitTrim.id, {
+                          promoEndDate: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-amber-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1850,6 +2003,157 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
             </CollapsibleSection>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 5: Staff & Permissions */}
+      {activeTab === 'staff' && (
+        <div className="space-y-5">
+          <div className="card-premium rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 className="text-base font-bold text-slate-950 dark:text-white">
+                  จัดการรายชื่อและสิทธิ์พนักงานขาย
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  กำหนดบทบาท (Admin / Manager / Sales) และเลือกพนักงานขายที่แสดงบนใบเสนอราคาได้ในคลิกเดียว
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addStaffMember}
+                className="btn-gold-copper min-h-[42px] px-4 py-2 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 self-start cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                เพิ่มพนักงาน
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch">
+              {STAFF_ROLE_LIST.map((r) => (
+                <div
+                  key={r.id}
+                  className="h-full p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1"
+                >
+                  <span
+                    className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded-md border ${r.badgeClass}`}
+                  >
+                    {r.label}
+                  </span>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {r.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {(settings.staffMembers || []).length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl">
+                ยังไม่มีรายชื่อพนักงานในระบบ กด &quot;เพิ่มพนักงาน&quot; เพื่อกำหนดสิทธิ์และข้อมูลผู้ขาย
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {(settings.staffMembers || []).map((member) => {
+                  const roleMeta = STAFF_ROLE_MAP[member.role] || STAFF_ROLE_MAP.sales;
+                  const isCurrentSales =
+                    Boolean(member.name.trim()) &&
+                    member.name.trim() === settings.showroom.salesName.trim();
+                  return (
+                    <div
+                      key={member.id}
+                      className={`p-4 rounded-2xl border space-y-3 ${
+                        isCurrentSales
+                          ? 'bg-amber-50/40 dark:bg-amber-950/15 border-amber-400/60'
+                          : 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <input
+                          type="text"
+                          placeholder="ชื่อ-นามสกุลพนักงาน"
+                          value={member.name}
+                          onChange={(e) =>
+                            updateStaffMember(member.id, { name: e.target.value })
+                          }
+                          className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl"
+                        />
+                        <input
+                          type="tel"
+                          placeholder="เบอร์โทรศัพท์"
+                          value={member.phone}
+                          onChange={(e) =>
+                            updateStaffMember(member.id, { phone: e.target.value })
+                          }
+                          className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl"
+                        />
+                        <input
+                          type="text"
+                          placeholder="LINE ID"
+                          value={member.lineId}
+                          onChange={(e) =>
+                            updateStaffMember(member.id, { lineId: e.target.value })
+                          }
+                          className="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl"
+                        />
+                        <select
+                          aria-label="สิทธิ์พนักงาน"
+                          value={member.role}
+                          onChange={(e) =>
+                            updateStaffMember(member.id, {
+                              role: e.target.value as StaffRole,
+                            })
+                          }
+                          className={`w-full min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-xl border cursor-pointer ${roleMeta.badgeClass}`}
+                        >
+                          {STAFF_ROLE_LIST.map((r) => (
+                            <option
+                              key={r.id}
+                              value={r.id}
+                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                            >
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={member.active}
+                            onChange={(e) =>
+                              updateStaffMember(member.id, {
+                                active: e.target.checked,
+                              })
+                            }
+                            className="w-4 h-4 accent-amber-500"
+                          />
+                          เปิดใช้งานบัญชีพนักงาน
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => applyStaffAsCurrentSales(member)}
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-950 hover:bg-slate-800 dark:bg-[#162652] dark:hover:bg-[#1e336b] text-amber-300 cursor-pointer"
+                          >
+                            {isCurrentSales ? 'กำลังใช้งานเป็นผู้ขาย' : 'ใช้เป็นผู้ขายปัจจุบัน'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteStaffMember(member.id)}
+                            aria-label="ลบพนักงาน"
+                            className="min-h-[36px] min-w-[36px] rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

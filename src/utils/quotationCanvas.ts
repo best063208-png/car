@@ -496,6 +496,17 @@ export async function buildQuotationCanvasPages(
           value: `${formatTHB(calc.netDownPayment)} บาท`,
           bold: true,
         },
+        ...(calc.excessSubsidy > 0
+          ? [
+              {
+                label: 'ซับดาวน์ส่วนเกิน (คืนลูกค้า)',
+                value: `${formatTHB(calc.excessSubsidy)} บาท`,
+                labelColor: positiveBodyColor,
+                valueColor: positiveBodyColor,
+                bold: true,
+              },
+            ]
+          : []),
         {
           label: 'ยอดจัดไฟแนนซ์',
           value: `${formatTHB(calc.financeAmount)} บาท`,
@@ -559,6 +570,15 @@ export async function buildQuotationCanvasPages(
       label: 'เงินดาวน์คงเหลือ',
       value: `${formatTHB(calc.netDownPayment)} บาท`,
     });
+    if (calc.excessSubsidy > 0) {
+      deliveryRows.push({
+        label: 'หักซับดาวน์ส่วนเกิน (คืนลูกค้า)',
+        value: `-${formatTHB(calc.excessSubsidy)} บาท`,
+        labelColor: positiveBodyColor,
+        valueColor: positiveBodyColor,
+        bold: true,
+      });
+    }
     if (calc.downPaymentSubsidy > 0 && detailMode !== 'compact') {
       deliveryRows.push({
         label: 'ค่า VAT 7% (กรณีซับดาวน์)',
@@ -1007,20 +1027,25 @@ export async function buildQuotationCanvasPages(
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = design.sectionTitleColor;
+      const isRefund = calc.customerRefundAmount > 0;
+      const netDueLabel = isRefund ? 'ยอดคืนเงินลูกค้าสุทธิ' : 'ยอดชำระวันรับรถสุทธิ';
+      const netDueColor = isRefund ? positiveBodyColor : design.sectionTitleColor;
+      ctx.fillStyle = netDueColor;
       ctx.font = `800 ${fsSectionTitle}px ${fontStack}`;
-      const netLabelW = ctx.measureText('ยอดชำระวันรับรถสุทธิ').width;
-      ctx.fillText('ยอดชำระวันรับรถสุทธิ', outerPad + cardPadX + 24, totalBoxY + 51);
+      const netLabelW = ctx.measureText(netDueLabel).width;
+      ctx.fillText(netDueLabel, outerPad + cardPadX + 24, totalBoxY + 51);
 
-      const netDueText = `${formatTHB(calc.totalDeliveryCashDue)} บาท`;
+      const netDueText = isRefund
+        ? `${formatTHB(calc.customerRefundAmount)} บาท (คืนลูกค้า)`
+        : `${formatTHB(calc.totalDeliveryCashDue)} บาท`;
       let netDueFs = fsSectionTitle + 8;
       const maxNetDueW = cardInnerW - 48 - netLabelW - 24;
-      while (netDueFs > 22) {
+      while (netDueFs > 20) {
         ctx.font = `800 ${netDueFs}px ${fontStack}`;
         if (ctx.measureText(netDueText).width <= maxNetDueW) break;
         netDueFs -= 2;
       }
-      ctx.fillStyle = design.sectionTitleColor;
+      ctx.fillStyle = netDueColor;
       ctx.font = `800 ${netDueFs}px ${fontStack}`;
       ctx.textAlign = 'right';
       ctx.fillText(netDueText, outerPad + cardPadX + cardInnerW - 24, totalBoxY + 53);
@@ -1498,13 +1523,21 @@ export async function buildQuotationCanvasPages(
 
     ctx.fillStyle = isHeroDark ? 'rgba(248,250,252,0.78)' : 'rgba(15,23,42,0.7)';
     ctx.font = `600 ${fsLabel}px ${fontStack}`;
-    ctx.fillText('ยอดชำระวันรับรถสุทธิ', rightKpiX + 28, heroY + 48);
+    ctx.fillText(
+      calc.customerRefundAmount > 0 ? 'ยอดคืนเงินลูกค้าสุทธิ' : 'ยอดชำระวันรับรถสุทธิ',
+      rightKpiX + 28,
+      heroY + 48
+    );
 
     drawFittedKpiNumber(
       rightKpiX + 28,
       heroY + 116,
-      formatTHB(calc.totalDeliveryCashDue),
-      ' บาท',
+      formatTHB(
+        calc.customerRefundAmount > 0
+          ? calc.customerRefundAmount
+          : calc.totalDeliveryCashDue
+      ),
+      calc.customerRefundAmount > 0 ? ' บาท (คืน)' : ' บาท',
       heroPositiveColor,
       kpiW - 56
     );

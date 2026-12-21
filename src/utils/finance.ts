@@ -227,16 +227,18 @@ export function calculateQuote(
     ? 0
     : firstInstallmentDueOnDelivery;
 
-  const totalDeliveryCashDue = Math.max(
-    0,
+  const rawDeliveryCashDue =
     (isCashPurchase
       ? netCarPrice
       : netDownPaymentFinal + subsidyVatAmountFinal + firstInstallmentDueOnDeliveryFinal) +
-      registrationFee +
-      redPlateDeposit +
-      customDeliveryTotal -
-      bookingDeposit
-  );
+    registrationFee +
+    redPlateDeposit +
+    customDeliveryTotal -
+    excessSubsidyFinal -
+    bookingDeposit;
+
+  const totalDeliveryCashDue = Math.max(0, rawDeliveryCashDue);
+  const customerRefundAmount = rawDeliveryCashDue < 0 ? Math.abs(rawDeliveryCashDue) : 0;
 
   const selectedBenefitKeys = state.selectedBenefitKeys ?? ALL_BENEFIT_KEYS;
   const disabledExtraIndices = state.disabledExtraBenefitIndices ?? [];
@@ -292,7 +294,9 @@ export function calculateQuote(
     bookingDeposit,
     customDeliveryItemsParsed,
     customDeliveryTotal,
+    rawDeliveryCashDue,
     totalDeliveryCashDue,
+    customerRefundAmount,
   };
 }
 
@@ -344,7 +348,12 @@ export function buildLineShareText(
               calc.monthlyInstallment
             )} บาท/เดือน`,
           ]),
-      `✅ ยอดชำระวันรับรถสุทธิ: ${formatTHB(calc.totalDeliveryCashDue)} บาท`,
+      calc.excessSubsidy > 0
+        ? `• ซับดาวน์ส่วนเกิน (คืนลูกค้า): -${formatTHB(calc.excessSubsidy)} บาท`
+        : '',
+      calc.customerRefundAmount > 0
+        ? `✅ ยอดคืนเงินลูกค้าสุทธิ (เงินทอน): ${formatTHB(calc.customerRefundAmount)} บาท`
+        : `✅ ยอดชำระวันรับรถสุทธิ: ${formatTHB(calc.totalDeliveryCashDue)} บาท`,
       state.promotionNote.trim() ? `🔥 โปรโมชั่น: ${state.promotionNote.trim()}` : '',
       onlineLink ? `\n🔗 เปิดอ่านใบเสนอราคาบนมือถือ:\n${onlineLink}` : '',
       !state.anonymousMode
@@ -418,6 +427,9 @@ export function buildLineShareText(
             ? `หักส่วนลดเงินดาวน์ (ซับดาวน์) = -${formatTHB(calc.downPaymentSubsidy)} บาท`
             : '',
           `➡️ เงินดาวน์คงเหลือ = ${formatTHB(calc.netDownPayment)} บาท`,
+          calc.excessSubsidy > 0
+            ? `↩️ หักซับดาวน์ส่วนเกิน (คืนลูกค้า) = -${formatTHB(calc.excessSubsidy)} บาท`
+            : '',
           calc.includeVat && calc.subsidyVatAmount > 0
             ? `ค่า VAT 7% (กรณีซับดาวน์) = ${formatTHB(calc.subsidyVatAmount)} บาท`
             : !calc.includeVat && calc.downPaymentSubsidy > 0
@@ -445,7 +457,9 @@ export function buildLineShareText(
       ? `หักเงินจองรถยนต์ = -${formatTHB(calc.bookingDeposit)} บาท`
       : '',
     ``,
-    `✅ ยอดชำระวันรับรถสุทธิ${calc.isCashPurchase ? ' (ซื้อสด)' : ''} = ${formatTHB(calc.totalDeliveryCashDue)} บาท`,
+    calc.customerRefundAmount > 0
+      ? `✅ ยอดคืนเงินลูกค้าสุทธิ (เงินทอนวันรับรถ) = ${formatTHB(calc.customerRefundAmount)} บาท`
+      : `✅ ยอดชำระวันรับรถสุทธิ${calc.isCashPurchase ? ' (ซื้อสด)' : ''} = ${formatTHB(calc.totalDeliveryCashDue)} บาท`,
   ];
 
   if (calc.enabledBenefitTexts.length > 0) {

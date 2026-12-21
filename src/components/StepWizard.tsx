@@ -470,9 +470,13 @@ export const StepWizard: React.FC<StepWizardProps> = ({
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className="text-[10px] text-slate-300">วันรับรถสุทธิ</div>
+          <div className="text-[10px] text-slate-300">
+            {calc.customerRefundAmount > 0 ? 'คืนเงินลูกค้าสุทธิ' : 'วันรับรถสุทธิ'}
+          </div>
           <div className="text-sm font-extrabold font-mono-num text-emerald-400">
-            {formatTHB(calc.totalDeliveryCashDue)} ฿
+            {calc.customerRefundAmount > 0
+              ? `คืน ${formatTHB(calc.customerRefundAmount)} ฿`
+              : `${formatTHB(calc.totalDeliveryCashDue)} ฿`}
           </div>
         </div>
       </div>
@@ -2301,6 +2305,14 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         {formatTHB(calc.netDownPayment)} บาท
                       </span>
                     </div>
+                    {calc.excessSubsidy > 0 && (
+                      <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400 font-semibold">
+                        <span>หักซับดาวน์ส่วนเกิน (เกินเงินดาวน์ / คืนลูกค้า)</span>
+                        <span className="font-mono-num">
+                          -{formatTHB(calc.excessSubsidy)} บาท
+                        </span>
+                      </div>
+                    )}
                     {calc.includeVat && calc.subsidyVatAmount > 0 && (
                       <div className="flex justify-between gap-4">
                         <span className="text-slate-600 dark:text-slate-400">
@@ -2365,10 +2377,14 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 )}
                 <div className="pt-2.5 border-t border-slate-200 dark:border-slate-700 flex justify-between items-baseline gap-4">
                   <span className="font-bold text-slate-950 dark:text-white">
-                    ยอดชำระสุทธิในวันรับรถ
+                    {calc.customerRefundAmount > 0
+                      ? 'ยอดคืนเงินให้ลูกค้าสุทธิ (เงินทอนวันรับรถ)'
+                      : 'ยอดชำระสุทธิในวันรับรถ'}
                   </span>
                   <span className="text-xl font-extrabold font-mono-num text-emerald-700 dark:text-emerald-400">
-                    {formatTHB(calc.totalDeliveryCashDue)} บาท
+                    {calc.customerRefundAmount > 0
+                      ? `${formatTHB(calc.customerRefundAmount)} บาท`
+                      : `${formatTHB(calc.totalDeliveryCashDue)} บาท`}
                   </span>
                 </div>
               </div>
@@ -2936,11 +2952,21 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                   </div>
                 )}
                 <div className="p-3.5 rounded-xl bg-white/5 border border-white/10">
-                  <div className="text-[11px] text-slate-300">ยอดชำระวันรับรถ</div>
-                  <div className="text-xl font-extrabold font-mono-num text-emerald-400 mt-0.5">
-                    {formatTHB(calc.totalDeliveryCashDue)}
+                  <div className="text-[11px] text-slate-300">
+                    {calc.customerRefundAmount > 0
+                      ? 'ยอดคืนเงินลูกค้าสุทธิ'
+                      : 'ยอดชำระวันรับรถ'}
                   </div>
-                  <div className="text-[11px] text-slate-400">บาท (สุทธิ)</div>
+                  <div className="text-xl font-extrabold font-mono-num text-emerald-400 mt-0.5">
+                    {calc.customerRefundAmount > 0
+                      ? formatTHB(calc.customerRefundAmount)
+                      : formatTHB(calc.totalDeliveryCashDue)}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {calc.customerRefundAmount > 0
+                      ? 'บาท (เงินทอนคืนลูกค้า)'
+                      : 'บาท (สุทธิ)'}
+                  </div>
                 </div>
               </div>
 
@@ -2981,6 +3007,14 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         <dt className="text-emerald-300">หักซับดาวน์</dt>
                         <dd className="font-mono-num font-semibold text-emerald-300">
                           -{formatTHB(calc.downPaymentSubsidy)} ฿
+                        </dd>
+                      </div>
+                    )}
+                    {calc.excessSubsidy > 0 && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-emerald-300">ซับดาวน์ส่วนเกิน (คืนลูกค้า)</dt>
+                        <dd className="font-mono-num font-semibold text-emerald-300">
+                          {formatTHB(calc.excessSubsidy)} ฿
                         </dd>
                       </div>
                     )}

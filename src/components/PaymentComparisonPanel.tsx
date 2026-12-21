@@ -385,6 +385,7 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
   const [showImagePreview, setShowImagePreview] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showPresetsAndTable, setShowPresetsAndTable] = useState(false);
+  const [showDownMatrix, setShowDownMatrix] = useState(false);
   const [showCustomerAndEditor, setShowCustomerAndEditor] = useState(false);
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
@@ -603,6 +604,23 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
     })));
     setIsMessageEdited(false);
     onNotify?.('สร้างตารางเปรียบเทียบครบทั้ง 48 / 60 / 72 / 84 งวดแล้ว');
+  };
+
+  const handleApplyPresetDownTiers = () => {
+    const tenor = (plans[0]?.tenorMonths || state.tenorMonths || 60) as TenorMonths;
+    setPlans(
+      [10, 15, 20, 25].map((pct, idx) => ({
+        id: `plan-down-${pct}`,
+        label: `${PLAN_LABELS[idx]} (ดาวน์ ${pct}%)`,
+        downMode: 'percent',
+        downPercent: pct,
+        downAmount: Math.round(comparisonBaseCalc.netCarPrice * (pct / 100)),
+        tenorMonths: tenor,
+        customInterestRate: null,
+      }))
+    );
+    setIsMessageEdited(false);
+    onNotify?.(`สร้างตารางเปรียบเทียบดาวน์ 10% / 15% / 20% / 25% (${tenor} งวด) แล้ว`);
   };
 
   const handleRecalculateFromCurrentQuote = () => {
@@ -1363,6 +1381,13 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
             >
               ครบ 4 งวด (48 / 60 / 72 / 84)
             </button>
+            <button
+              type="button"
+              onClick={handleApplyPresetDownTiers}
+              className="min-h-[40px] px-3 py-1.5 text-xs font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-400/40 rounded-xl whitespace-nowrap cursor-pointer"
+            >
+              ดาวน์ 10 / 15 / 20 / 25%
+            </button>
           </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto bg-white dark:bg-slate-950">
           <table className="w-full min-w-[540px] border-collapse text-left text-xs sm:text-sm">
@@ -1490,6 +1515,107 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
           </table>
         </div>
         </div>
+        </CollapsibleSection>
+
+        {/* Quick 4x4 Matrix: Down 10% / 15% / 20% / 25% x Tenor 48 / 60 / 72 / 84 */}
+        <CollapsibleSection
+          title="ตารางเทียบค่างวดด่วน (ดาวน์ 10–25% × 48–84 งวด)"
+          subtitle="แตะช่องที่ต้องการเพื่อนำแผนนั้นไปใช้ในใบเสนอราคาทันที"
+          summary="16 แผนผ่อนมาตรฐาน"
+          isOpen={showDownMatrix}
+          onToggle={() => setShowDownMatrix((v) => !v)}
+        >
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto bg-white dark:bg-slate-950">
+            <table className="w-full min-w-[540px] border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-slate-950 dark:bg-[#162652] text-white">
+                  <th className="py-2.5 px-3 text-left font-bold">เงินดาวน์ / งวด</th>
+                  {([48, 60, 72, 84] as TenorMonths[]).map((t) => (
+                    <th
+                      key={t}
+                      className="py-2.5 px-3 text-center font-extrabold border-l border-slate-800"
+                    >
+                      {t} งวด
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {[10, 15, 20, 25].map((pct) => (
+                  <tr key={pct} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/40">
+                    <td className="py-2.5 px-3 font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
+                      <div>ดาวน์ {pct}%</div>
+                      <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 tabular-nums">
+                        {formatTHB(Math.round(comparisonBaseCalc.netCarPrice * (pct / 100)))} ฿
+                      </div>
+                    </td>
+                    {([48, 60, 72, 84] as TenorMonths[]).map((months) => {
+                      const cellCalc = calculateQuote(settings, {
+                        ...state,
+                        selectedTrimId: comparisonTrimId,
+                        purchaseType: 'finance',
+                        downMode: 'percent',
+                        downPercentInput: pct,
+                        downAmountInput: Math.round(
+                          comparisonBaseCalc.netCarPrice * (pct / 100)
+                        ),
+                        tenorMonths: months,
+                        customInterestRate: null,
+                      });
+                      const isCurrent =
+                        state.downMode === 'percent' &&
+                        state.downPercentInput === pct &&
+                        state.tenorMonths === months;
+                      return (
+                        <td
+                          key={months}
+                          className="p-1.5 border-l border-slate-200 dark:border-slate-800 text-center"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onApplyPlanToQuote(
+                                {
+                                  id: `matrix-${pct}-${months}`,
+                                  label: `ดาวน์ ${pct}% · ${months} งวด`,
+                                  downMode: 'percent',
+                                  downPercent: pct,
+                                  downAmount: Math.round(
+                                    comparisonBaseCalc.netCarPrice * (pct / 100)
+                                  ),
+                                  tenorMonths: months,
+                                  customInterestRate: null,
+                                },
+                                comparisonTrimId
+                              );
+                            }}
+                            className={`w-full min-h-[54px] px-2 py-1.5 rounded-xl border transition-all cursor-pointer ${
+                              isCurrent
+                                ? 'bg-amber-400/20 border-amber-400 text-slate-950 dark:text-amber-200'
+                                : 'bg-slate-50 hover:bg-amber-50 dark:bg-slate-900 dark:hover:bg-slate-800 border-transparent hover:border-amber-300'
+                            }`}
+                          >
+                            {cellCalc.isRateUnavailable ? (
+                              <span className="text-[11px] text-slate-400">—</span>
+                            ) : (
+                              <>
+                                <div className="font-extrabold font-mono-num text-xs sm:text-sm text-slate-950 dark:text-white">
+                                  {formatTHB(cellCalc.monthlyInstallment)} ฿
+                                </div>
+                                <div className="text-[10px] font-mono-num text-sky-700 dark:text-sky-400">
+                                  ดบ. {cellCalc.effectiveInterestRate.toFixed(2)}%
+                                </div>
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </CollapsibleSection>
 
         {/* Row 5: Primary LINE Share Card + Collapsible Customer Save & Message Editor */}
