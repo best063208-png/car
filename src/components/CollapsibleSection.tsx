@@ -73,7 +73,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
           type="button"
           onClick={handleToggle}
           aria-expanded={open}
-          className="flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left group cursor-pointer"
+          className="liquid-swell flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left group cursor-pointer rounded-xl px-1 -mx-1"
         >
           {icon && (
             <div className="w-9 h-9 rounded-xl bg-[#F1F5F9] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#0F172A] dark:text-[#E2E8F0] flex items-center justify-center shrink-0">
@@ -107,7 +107,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
           <button
             type="button"
             onClick={handleAction}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#1E293B] hover:bg-[#F8FAFC] dark:hover:bg-[#334155] text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
+            className="liquid-swell min-h-[44px] px-3 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#1E293B] hover:bg-[#F8FAFC] dark:hover:bg-[#334155] text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
             <span>{actionLabel}</span>

@@ -752,7 +752,7 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
               {allBrochures.map((item) => {
                 const isSelected = selectedBrochureIds.includes(item.id);
                 const isAutoMatch = item.matchedModelIds.includes(
@@ -765,7 +765,7 @@ export const BrochureShareView: React.FC<BrochureShareViewProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
+                    className={`liquid-swell-card h-full rounded-2xl border overflow-hidden flex flex-col ${
                       isSelected
                         ? 'border-amber-500 bg-amber-50/40 dark:bg-amber-500/10 shadow-sm'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60'

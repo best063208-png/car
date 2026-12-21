@@ -804,7 +804,7 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 items-stretch">
                 {attachments.map((item, idx) => {
                   const isPdf =
                     item.type === 'application/pdf' ||
@@ -815,7 +815,7 @@ export const FinanceSubmissionView: React.FC<FinanceSubmissionViewProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 overflow-hidden flex flex-col"
+                      className="liquid-swell-card h-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 overflow-hidden flex flex-col"
                     >
                       <button
                         type="button"

@@ -293,13 +293,13 @@ export const BenefitsView: React.FC<BenefitsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
             {benefitFields.map((field) => {
               const isChecked = selectedBenefitKeys.includes(field.key);
               return (
                 <div
                   key={field.key}
-                  className={`p-3.5 rounded-xl border transition-all ${
+                  className={`liquid-swell-card h-full flex flex-col justify-between p-4 rounded-2xl border ${
                     isChecked
                       ? 'bg-amber-50/40 dark:bg-slate-900/90 border-amber-300/80 dark:border-amber-400/40'
                       : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-65'

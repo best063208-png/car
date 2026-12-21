@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  ChevronUp,
   ClipboardList,
   Download,
   FileText,
@@ -368,6 +369,39 @@ export default function App() {
   } | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+  const scrollProgressRef = useRef<HTMLDivElement | null>(null);
+  const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
+
+  useEffect(() => {
+    let ticking = false;
+    const updateScroll = () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const docHeight =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = docHeight > 0 ? Math.min(1, Math.max(0, y / docHeight)) : 0;
+      if (scrollProgressRef.current) {
+        scrollProgressRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+      setIsHeaderScrolled((prev) => {
+        const next = y > 16;
+        return prev === next ? prev : next;
+      });
+      ticking = false;
+    };
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateScroll);
+      }
+    };
+    updateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
 
   const activeSession = useMemo(() => {
     return (
@@ -1391,27 +1425,33 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-midnight-canvas text-slate-900 dark:text-slate-100 transition-colors duration-200">
       <OfflineIndicator />
 
-      {/* Top Bar Contract: Brand + Contextual Current View + Primary Action */}
-      <header className="no-print sticky top-0 z-40 header-midnight border-b border-amber-400/25">
+      {/* Sticky Top Header (Desktop & Mobile) with Liquid-Glass Scroll State */}
+      <header
+        className={`no-print sticky top-0 z-40 border-b transition-all duration-200 ${
+          isHeaderScrolled
+            ? 'header-midnight-scrolled border-amber-400/35'
+            : 'header-midnight border-amber-400/20'
+        }`}
+      >
         <div className="h-1 gold-copper-bar" />
-        <div className="px-3 sm:px-6 h-[50px] sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="px-3 sm:px-6 h-[52px] sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1: Brand Wordmark + Mobile Active Section Context */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => handleNavClick('calculator')}
-              className="text-sm sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap truncate max-w-[44vw] sm:max-w-[260px] cursor-pointer text-left"
+              className="liquid-swell text-sm sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap truncate max-w-[42vw] sm:max-w-[260px] cursor-pointer text-left rounded-lg px-1 py-0.5 -ml-1"
             >
               {activeSession.state.anonymousMode
                 ? 'ใบเสนอราคารถยนต์'
                 : settings.showroom.showroomName || 'JIN MOTOR'}
             </button>
-            <span className="md:hidden text-[11px] font-semibold text-amber-300 truncate max-w-[30vw]">
+            <span className="md:hidden text-[11px] font-semibold text-amber-300 truncate max-w-[28vw]">
               · {activeNavMeta.label}
             </span>
           </div>
 
-          {/* Zone 2: Current Workflow Context */}
+          {/* Zone 2: Current Workflow Context (Desktop) */}
           <div className="hidden md:flex items-center gap-2 min-w-0 flex-1 px-2">
             <span className="text-xs font-semibold text-slate-400 whitespace-nowrap">
               ขั้นตอนฝ่ายขาย:
@@ -1424,18 +1464,34 @@ export default function App() {
             </span>
           </div>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Scroll-to-top (appears on scroll) + 1 Primary Action */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {isHeaderScrolled && (
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                aria-label="เลื่อนขึ้นบนสุด"
+                title="เลื่อนขึ้นบนสุด"
+                className="liquid-swell min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 border border-white/15 inline-flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <ChevronUp className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCreateNewQuote}
-              className="btn-gold-copper min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-gold-copper liquid-swell min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ใบเสนอราคาใหม่</span>
             </button>
           </div>
         </div>
+        <div
+          ref={scrollProgressRef}
+          aria-hidden="true"
+          className="sticky-scroll-progress"
+        />
       </header>
 
       {/* Mobile App-Style Action Drawer / Bottom Sheet (All 8 Workflow Items + Settings + PWA Install) */}
@@ -1449,9 +1505,9 @@ export default function App() {
             className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-full max-h-[86vh] bg-[#070d1f] rounded-t-3xl border-t border-amber-400/30 flex flex-col px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl">
+          <aside className="liquid-swell-sheet relative z-10 w-full max-h-[86vh] bg-[#070d1f]/95 backdrop-blur-xl rounded-t-3xl border-t border-amber-400/35 flex flex-col px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl">
             <div className="flex justify-center pb-2">
-              <span className="w-10 h-1.5 rounded-full bg-slate-600" />
+              <span className="w-10 h-1.5 rounded-full bg-slate-500/70" />
             </div>
             <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-white/10">
               <div className="text-xs font-extrabold text-amber-300 tracking-wide">
@@ -1460,7 +1516,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 text-white inline-flex items-center justify-center cursor-pointer"
+                className="liquid-swell min-w-[40px] min-h-[40px] rounded-xl bg-white/10 text-white inline-flex items-center justify-center cursor-pointer"
                 aria-label="ปิดเมนู"
               >
                 <X className="w-4 h-4" />
@@ -1476,7 +1532,7 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => handleNavClick(item.id)}
-                    className={`w-full min-h-[52px] px-3 py-2.5 rounded-2xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                    className={`liquid-swell w-full min-h-[52px] px-3 py-2.5 rounded-2xl text-left flex items-center gap-3 cursor-pointer ${
                       isActive
                         ? 'btn-gold-copper shadow-sm'
                         : 'text-slate-200 bg-white/5 hover:bg-white/10'
@@ -1540,10 +1596,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar (Liquid Glass + Swell) */}
       <nav
         aria-label="แถบนำทางหลักบนมือถือ"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070d1f]/95 backdrop-blur-md border-t border-amber-400/25 pb-[env(safe-area-inset-bottom)]"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 liquid-swell-mobile-glass border-t border-amber-400/25 pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-[60px] items-center">
           {mobileBottomTabs.map((tab) => {
@@ -1554,13 +1610,17 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleNavClick(tab.id)}
-                className={`h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+                className={`liquid-swell-nav-item h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 cursor-pointer ${
                   isActive
-                    ? 'text-amber-300 font-bold'
+                    ? 'liquid-swell-nav-active text-amber-300 font-bold'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
+                <Icon
+                  className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                    isActive ? 'scale-110' : ''
+                  }`}
+                />
                 <span className="text-[10px] leading-none tracking-tight whitespace-nowrap">
                   {tab.shortLabel}
                 </span>
@@ -1571,13 +1631,13 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className={`h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+            className={`liquid-swell-nav-item h-full min-h-[48px] flex flex-col items-center justify-center gap-1 px-1 cursor-pointer ${
               mobileMenuOpen ||
               activeView === 'benefits' ||
               activeView === 'brochure' ||
               activeView === 'gallery' ||
               activeView === 'settings'
-                ? 'text-amber-300 font-bold'
+                ? 'liquid-swell-nav-active text-amber-300 font-bold'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -1593,7 +1653,7 @@ export default function App() {
       <div className="flex-1 flex min-w-0">
         <aside
           aria-label="เมนูหลักขั้นตอนฝ่ายขาย"
-          className="no-print hidden md:flex md:flex-col md:w-64 lg:w-[272px] shrink-0 bg-[#070d1f] border-r border-amber-400/20 sticky top-16 h-[calc(100vh-4rem)] p-3"
+          className="no-print hidden md:flex md:flex-col md:w-64 lg:w-[272px] shrink-0 bg-[#070d1f] border-r border-amber-400/20 sticky top-[68px] h-[calc(100vh-68px)] p-3"
         >
           <div className="px-2 pb-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-white/10">
             ขั้นตอนการทำงานฝ่ายขาย
@@ -1672,7 +1732,8 @@ export default function App() {
         </aside>
 
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-4 pb-24 md:py-8 space-y-5 sm:space-y-6">
+        <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-4 pb-24 md:py-8">
+          <div key={activeView} className="liquid-swell-view space-y-5 sm:space-y-6">
         {activeView === 'calculator' && (
           <StepWizard
             settings={settings}
@@ -1876,6 +1937,7 @@ export default function App() {
             onNotify={showToast}
           />
         )}
+          </div>
         </main>
       </div>
 

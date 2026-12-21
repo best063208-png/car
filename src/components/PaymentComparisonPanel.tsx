@@ -1081,11 +1081,11 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
 
         {/* Row 3: Editable Plan Cards (2-4 Plans) */}
         <div
-          className={`grid grid-cols-1 gap-3.5 ${
+          className={`grid grid-cols-1 gap-4 items-stretch ${
             plans.length === 2
               ? 'md:grid-cols-2'
               : plans.length === 3
-              ? 'md:grid-cols-3'
+              ? 'md:grid-cols-2 lg:grid-cols-3'
               : 'md:grid-cols-2 xl:grid-cols-4'
           }`}
         >
@@ -1099,7 +1099,7 @@ export const PaymentComparisonPanel: React.FC<PaymentComparisonPanelProps> = ({
             return (
               <div
                 key={p.id}
-                className={`rounded-xl border p-3.5 space-y-3 flex flex-col justify-between ${
+                className={`liquid-swell-card h-full rounded-2xl border p-4 space-y-3 flex flex-col justify-between ${
                   idx === 0
                     ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-500/10'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60'

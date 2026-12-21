@@ -955,7 +955,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
             {currentModel.exteriorColors.map((color) => {
               const colorPhotos = getColorPhotos(color.id);
               const selectedCount = colorPhotos.filter((p) =>
@@ -968,7 +968,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
               return (
                 <article
                   key={color.id}
-                  className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
+                  className={`liquid-swell-card h-full rounded-2xl border overflow-hidden flex flex-col ${
                     isAllSelected || isFiltered
                       ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
@@ -1102,7 +1102,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
           );
         }}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
           {currentModel.interiorColors.map((interior) => {
             const intPhotos = getColorPhotos(interior.id);
             const selectedCount = intPhotos.filter((p) =>
@@ -1114,7 +1114,7 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
             return (
               <article
                 key={interior.id}
-                className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 ${
+                className={`liquid-swell-card h-full rounded-2xl border overflow-hidden flex flex-col ${
                   isAllSelected
                     ? 'border-amber-500 bg-amber-50/35 dark:bg-amber-500/10 shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
@@ -1394,13 +1394,13 @@ export const VehicleColorsGalleryView: React.FC<VehicleColorsGalleryViewProps> =
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
             {filteredPhotos.map((photo, index) => {
               const isSelected = selectedPhotoIds.includes(photo.id);
               return (
                 <div
                   key={photo.id}
-                  className={`rounded-xl border overflow-hidden flex flex-col transition-all duration-150 ${
+                  className={`liquid-swell-card h-full rounded-2xl border overflow-hidden flex flex-col ${
                     isSelected
                       ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/40 dark:bg-amber-500/10'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'

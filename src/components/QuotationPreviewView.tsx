@@ -489,13 +489,13 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               <>
               {/* Primary 1-Tap Action Strip (Save & Share to LINE) */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-stretch">
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={() => onShareImage(activeVariant)}
                     title="ส่งเฉพาะรูปภาพเข้า LINE (ไม่มีข้อความ)"
-                    className="min-h-[46px] px-3 py-2 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
+                    className="liquid-swell min-h-[46px] px-3 py-2 text-xs font-extrabold bg-[#06C755] hover:bg-[#05b34c] disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm"
                   >
                     <Share2 className="w-4 h-4 shrink-0" />
                     <span>ส่งเฉพาะรูป LINE</span>
@@ -505,7 +505,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     type="button"
                     disabled={isExporting}
                     onClick={() => onExportImage(imageFormat, activeVariant)}
-                    className="btn-gold-copper min-h-[46px] px-3 py-2 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="btn-gold-copper liquid-swell min-h-[46px] px-3 py-2 text-xs font-extrabold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <Download className="w-4 h-4 shrink-0" />
                     <span>
@@ -519,7 +519,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     type="button"
                     disabled={isExporting}
                     onClick={() => onExportPdf(activeVariant)}
-                    className="btn-midnight min-h-[46px] px-3 py-2 text-xs font-semibold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-transparent dark:border-slate-700 cursor-pointer"
+                    className="btn-midnight liquid-swell min-h-[46px] px-3 py-2 text-xs font-semibold disabled:opacity-60 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-transparent dark:border-slate-700 cursor-pointer"
                   >
                     <FileText className="w-4 h-4 text-amber-300 shrink-0" />
                     <span>บันทึก PDF</span>
@@ -528,7 +528,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setMobilePreviewOpen(true)}
-                    className="min-h-[46px] px-3 py-2 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="liquid-swell min-h-[46px] px-3 py-2 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <Smartphone className="w-4 h-4 shrink-0" />
                     <span>ตัวอย่างมือถือ</span>
@@ -538,7 +538,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     href={activeLineUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[46px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    className="liquid-swell min-h-[46px] px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5 text-[#06C755] shrink-0" />
                     <span>ส่งข้อความ LINE</span>
@@ -548,7 +548,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onCopyOnlineLink(onlineShareUrl)}
-                      className="min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="liquid-swell min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5 shrink-0" />
                       <span>คัดลอกลิงก์เว็บ</span>
@@ -558,7 +558,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
                       type="button"
                       disabled={isCreatingOnlineLink}
                       onClick={() => void onCreateOnlineLink(activeVariant)}
-                      className="min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="liquid-swell min-h-[46px] px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       {isCreatingOnlineLink ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -909,7 +909,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
             {sortedSessions.map((item) => {
               const itemCalc = calculateQuote(settings, item.state);
               const isCurrent = item.id === session.id;
@@ -923,7 +923,7 @@ export const QuotationPreviewView: React.FC<QuotationPreviewViewProps> = ({
               return (
                 <div
                   key={item.id}
-                  className={`card-premium rounded-2xl p-4 space-y-3 border transition-all ${
+                  className={`liquid-swell-card h-full flex flex-col justify-between card-premium rounded-2xl p-4 gap-3 border ${
                     isCurrent
                       ? 'border-amber-400 ring-1 ring-amber-400/50'
                       : 'border-slate-200 dark:border-slate-800'

@@ -360,7 +360,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                 key={item.step}
                 type="button"
                 onClick={() => onChangeStep(item.step)}
-                className={`min-h-[48px] px-1 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 text-center transition-all cursor-pointer ${
+                className={`liquid-swell min-h-[48px] px-1 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer ${
                   isActive
                     ? 'bg-gradient-to-b from-[#070d1f] to-[#162652] text-white border-amber-400/70 shadow-sm'
                     : isPassed
@@ -586,14 +586,14 @@ export const StepWizard: React.FC<StepWizardProps> = ({
               </CollapsibleSection>
 
               {/* Model & Trim Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
                 {modelGroups.map((group) => {
                   const first = group[0];
                   const isDeepal = first.brand === 'DEEPAL';
                   return (
                     <div
                       key={first.modelId}
-                      className="border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 bg-gradient-to-b from-slate-50/90 to-white dark:from-slate-900/75 dark:to-[#0a1224]"
+                      className="liquid-swell-card h-full flex flex-col border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 bg-gradient-to-b from-slate-50/90 to-white dark:from-slate-900/75 dark:to-[#0a1224]"
                     >
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <span className="text-sm font-bold text-slate-950 dark:text-white">
@@ -610,7 +610,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                         </span>
                       </div>
 
-                      <div className="space-y-2.5">
+                      <div className="space-y-2.5 flex-1 flex flex-col">
                         {group.map((trim) => {
                           const isSelected = trim.id === calc.trim.id;
                           const hasSpecial = trim.specialPrice < trim.normalPrice;
@@ -624,7 +624,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
                                   onChangeStep(2);
                                 }
                               }}
-                              className={`w-full min-h-[52px] text-left px-3.5 py-3 rounded-xl border transition-all cursor-pointer ${
+                              className={`liquid-swell w-full min-h-[52px] text-left px-3.5 py-3 rounded-xl border cursor-pointer ${
                                 isSelected
                                   ? 'bg-gradient-to-r from-[#070d1f] via-[#0d1a3a] to-[#162652] text-white border-amber-400/60 shadow-md'
                                   : 'bg-white dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:bg-amber-50/40 dark:hover:bg-slate-800'
